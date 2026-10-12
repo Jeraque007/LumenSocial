@@ -11,8 +11,22 @@
 // MODES (?mode=)
 //   fresh  (default) import only what rule 1 allows
 //   force  re-import, ignoring rule 2 (creates duplicates; still respects rules 1 and 3)
-//   reset  delete unpublished MyMarky rows and clear the mymarky_seen ledger first, then import.
-//          Published rows are KEPT, so rule 3 still blocks anything already released.
+//   reset  EMPTIES THE ENTIRE UNAPPROVED QUEUE FIRST - every brand, MyMarky-sourced or
+//          hand-made, draft/failed/rejected - so "if it is not approved, it is not there".
+//          Then imports as fresh would. KEPT: published history, approved rows waiting for
+//          their slot (pending), and the mymarky_seen ledger - the UI has always promised
+//          "published posts and the already-pulled record are kept", and it now does both.
+//          ?brand= does NOT scope the reset (it is always global); it only limits what the
+//          pull brings back in.
+//
+// PERFORMANCE - AND THE "HOAWS NEVER PULLS" BUG THIS FIXES:
+//   This handler runs on the edge with a 60-second ceiling, and it used to INSERT one row per
+//   HTTP request, sequentially (1 source x 3-4 platforms x dozens of posts = 100+ round trips).
+//   S.A.E and Tessera ran first and ate the budget - HOAWS is last in the brand loop - the
+//   runtime killed the function mid-run, the client received a bodyless failure (the empty
+//   "Pull failed:" alert), and every already-committed row still appeared on refresh. So: rows
+//   and ledger entries are now batched into ONE insert + ONE upsert per brand, and ?brand=
+//   pulls a single brand so no starved brand can ever be cut off again.
 import { createClient } from '@supabase/supabase-js';
 
 const supabase = createClient(
@@ -350,33 +364,53 @@ export default async function handler(req: Request) {
     const sinceDays = Number.isFinite(sinceDaysRaw) && sinceDaysRaw >= 0 ? Math.min(sinceDaysRaw, 365) : 30;
     const cutoff = sinceDays > 0 ? Date.now() - sinceDays * 24 * 60 * 60 * 1000 : 0;
 
+    // OPTIONAL ?brand= - pull ONE brand instead of all three (hoaws | sae | tessera, or the
+    // exact brand name). This exists because the brand loop runs inside ONE 60-second edge
+    // invocation: with row-per-request writes, S.A.E + Tessera's inserts ate the whole budget
+    // and HOAWS - last in line - was silently cut off. The client saw only "Pull failed:" (a
+    // killed function returns no JSON at all) while every committed row still showed up on
+    // refresh, which made it look like the data was there but the pull was broken.
+    const brandParam = (url.searchParams.get('brand') || '').trim().toLowerCase();
+    const brandAlias: Record<string, string> = {
+      hoaws: 'HOAWS', sae: 'S.A.E Method', tessera: 'Tessera Lumen',
+    };
+    const selectedBrands = !brandParam
+      ? BRANDS
+      : BRANDS.filter(b =>
+          b.name.toLowerCase() === brandParam || brandAlias[brandParam] === b.name);
+    if (brandParam && selectedBrands.length === 0) {
+      return new Response(
+        JSON.stringify({ error: 'Unknown brand "' + brandParam + '". Use hoaws, sae or tessera.' }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     const reports: BrandReport[] = [];
     let totalImported = 0;
 
-    // Reset: clear unpublished MyMarky rows AND the already-pulled ledger.
-    //
-    // This used to leave mymarky_seen untouched, which made `reset` a permanent no-op: the rows
-    // were deleted, but every source post was still recorded in the ledger, so rule 2 skipped all
-    // of them and the pull imported nothing - no matter whether the window was 5, 7 or 25 days.
-    // Deleting the rows only ever freed `queuedSigs`, never `seenIds`.
-    //
-    // Published rows are NOT deleted, so `releasedSigs` still blocks anything already released -
-    // rule 3 survives the reset. That is the protection worth keeping, and it does not depend on
-    // the ledger.
+    // RESET = EMPTY THE ENTIRE UNAPPROVED QUEUE, GLOBALLY. Product decision (it was brand-
+    // scoped for a day, which left other brands' drafts sitting there and looked like the reset
+    // had failed):
+    //   deleted - every draft/failed/rejected row, ALL brands, MyMarky-sourced OR hand-made.
+    //             "If it is not approved, it is not there."
+    //   kept    - published history, approved rows waiting for their slot (pending), and the
+    //             mymarky_seen ledger. The UI has always promised "published posts and the
+    //             already-pulled record are kept" - it now actually does both. Keeping the
+    //             ledger means a reset can never resurrect material you deleted; the trade-off
+    //             is an "0 imported" when every source is already recorded, which the report's
+    //             skippedAlreadyPulled now explains instead of hiding.
+    //   ?brand= - does NOT scope the reset; it only limits what the pull below brings back in.
     if (reset) {
       const { data, error } = await supabase
         .from('scheduled_posts')
         .select('id')
-        .not('mymarky_id', 'is', null)
-        .in('status', ['draft', 'pending', 'failed']);
+        .in('status', ['draft', 'failed', 'rejected']);
       if (error) throw new Error('reset failed: ' + error.message);
       const ids = (data || []).map(r => r.id as string);
       if (ids.length > 0) {
         const { error: delErr } = await supabase.from('scheduled_posts').delete().in('id', ids);
         if (delErr) throw new Error('reset delete failed: ' + delErr.message);
       }
-      const { error: ledgerErr } = await supabase.from('mymarky_seen').delete().neq('id', 0);
-      if (ledgerErr) throw new Error('reset ledger clear failed: ' + ledgerErr.message);
     }
 
     // RULE 2 memory: every MyMarky post ever pulled, per brand. Survives deletion of the
@@ -439,7 +473,7 @@ export default async function handler(req: Request) {
       set.add(day);
     }
 
-    for (const brand of BRANDS) {
+    for (const brand of selectedBrands) {
       const report: BrandReport = {
         brand: brand.name,
         imported: 0,
@@ -448,6 +482,12 @@ export default async function handler(req: Request) {
         skippedTooOld: 0,
       };
       reports.push(report);
+
+      // Rows staged for ONE insert per brand (see the batching note in the file header):
+      // writing row-by-row was what pushed this handler past the 60-second edge limit and cut
+      // the last brand off mid-run.
+      const stagedRows: Record<string, unknown>[] = [];
+      const stagedLedger: Record<string, string>[] = [];
 
       const apiKey = brand.apiKey();
       const configuredId = brand.businessId();
@@ -668,7 +708,10 @@ export default async function handler(req: Request) {
           const content = trimCaption(caption, rules.charLimit);
           const imgs = images.slice(0, rules.maxImages);
 
-          const { error } = await supabase.from('scheduled_posts').insert({
+          // STAGED, not inserted: every row joins one brand-level INSERT below. One HTTP
+          // round-trip per row is what previously pushed this handler past its 60s edge limit
+          // and cut the last brand off mid-run.
+          stagedRows.push({
             content,
             media_url: video || imgs[0] || null,
             media_urls: JSON.stringify(imgs),
@@ -680,25 +723,40 @@ export default async function handler(req: Request) {
             pillar: null,
             mymarky_id: post.id + '_' + platform,
           });
-          if (error) {
-            report.error = report.error || (platform + ': ' + error.message);
-            continue;
-          }
-
-          report.imported++;
-          totalImported++;
           insertedAny = true;
         }
 
         if (insertedAny) {
-          // Record the source post so it is never pulled again, even if its scheduled rows are deleted.
-          await supabase.from('mymarky_seen').upsert(
-            { mymarky_id: post.id, brand: brand.name, signature: postSig },
-            { onConflict: 'mymarky_id,brand' }
-          );
+          // Remember the source in-memory for this run; the ledger rows are flushed in ONE
+          // upsert after this brand's rows land (below).
+          stagedLedger.push({ mymarky_id: post.id, brand: brand.name, signature: postSig });
           seenIds.add(post.id);
           seenSigs.add(postSig);
           slots++;
+        }
+      }
+
+      // ONE insert for every row this brand staged, then ONE ledger upsert. If the insert fails,
+      // nothing was written and nothing is remembered: the brand reports the error and the next
+      // pull retries it - same recovery semantics as the old row-by-row path with every row failed.
+      if (stagedRows.length > 0) {
+        const { error } = await supabase.from('scheduled_posts').insert(stagedRows);
+        if (error) {
+          report.error = report.error || ('insert failed: ' + error.message);
+        } else {
+          report.imported += stagedRows.length;
+          totalImported += stagedRows.length;
+          if (stagedLedger.length > 0) {
+            const { error: ledgerError } = await supabase
+              .from('mymarky_seen')
+              .upsert(stagedLedger, { onConflict: 'mymarky_id,brand' });
+            // Rows exist but memory failed => duplicates become possible on the next pull. Say so
+            // loudly; the old per-post upsert ignored this error entirely.
+            if (ledgerError) {
+              report.error = report.error ||
+                ('ledger write failed after insert (duplicates possible): ' + ledgerError.message);
+            }
+          }
         }
       }
 

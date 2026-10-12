@@ -38,11 +38,26 @@ const PLATFORM_LIMITS: Record<string, { charLimit: number; maxImages: number; me
   // YouTube accepts a video only - no still images - and its description cap is 5000 characters.
   youtube: { charLimit: 5000, maxImages: 0, mediaType: 'video' },
 };
+// Pull settings survive page reloads. Without persistence the inputs silently reverted to their
+// defaults on every navigation - "pull 5 days" kept behaving like 10+ because 10 was the hard
+// default and the user's choice simply wasn't there after a refresh.
+export type PullSettings = {
+  mode?: 'fresh' | 'force' | 'reset';
+  days?: number;
+  since?: number;
+  brand?: 'all' | 'sae' | 'tessera' | 'hoaws';
+};
+function loadPullSettings(): PullSettings {
+  try { return JSON.parse(localStorage.getItem('lumen_pull_settings') || '{}'); }
+  catch { return {}; }
+}
+
 export function ApprovalQueue() {
   const [drafts, setDrafts] = useState<DraftPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [pullResult, setPullResult] = useState<any>(null);
-  const [pullMode, setPullMode] = useState<'fresh' | 'force' | 'reset'>('fresh');
+  const [initialSettings] = useState<PullSettings>(loadPullSettings);
+  const [pullMode, setPullMode] = useState<'fresh' | 'force' | 'reset'>(initialSettings.mode || 'fresh');
   
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editContent, setEditContent] = useState('');
@@ -58,10 +73,20 @@ export function ApprovalQueue() {
   const [pulling, setPulling] = useState(false);
   const [probing, setProbing] = useState(false);
   const [probeResult, setProbeResult] = useState<any>(null);
-  const [probeBrand, setProbeBrand] = useState<'sae' | 'tessera' | 'hoaws'>('sae');
-  const [pullDays, setPullDays] = useState(10);
+  // The dropdown drives three things at once: which brand's drafts you SEE, which brand
+  // Approve All acts on, and which brand the next pull targets. 'all' = everything.
+  const [targetBrand, setTargetBrand] = useState<'all' | 'sae' | 'tessera' | 'hoaws'>(initialSettings.brand || 'all');
+  // 5 = one week of weekdays, week on week. Was 10 with no persistence, so every reload quietly
+  // doubled the next pull.
+  const [pullDays, setPullDays] = useState(() => {
+    const d = initialSettings.days;
+    return Number.isFinite(d as number) ? Math.min(25, Math.max(1, d as number)) : 5;
+  });
   // How far back to accept MyMarky material, in days. Anything older is skipped. 0 = no limit.
-  const [pullSinceDays, setPullSinceDays] = useState(30);
+  const [pullSinceDays, setPullSinceDays] = useState(() => {
+    const s = initialSettings.since;
+    return Number.isFinite(s as number) ? Math.min(365, Math.max(0, s as number)) : 30;
+  });
   // The most recent row removed by DELETE, held so a mis-click is reversible. Persisted for this
   // browser session only - it is a safety net, not a recycle bin, and deliberately never touches
   // the mymarky_seen ledger (restoring must not re-import or duplicate anything).
@@ -74,17 +99,27 @@ export function ApprovalQueue() {
     } catch { /* corrupt or unavailable storage - start with no undo available */ }
   }, []);
 
+  // Remember the pull settings across reloads (see loadPullSettings above). This is the fix for
+  // "I ask for 5 days and it keeps pulling 10" - the choice now sticks.
+  useEffect(() => {
+    try {
+      localStorage.setItem('lumen_pull_settings',
+        JSON.stringify({ mode: pullMode, days: pullDays, since: pullSinceDays, brand: targetBrand }));
+    } catch { /* storage unavailable - settings just will not persist */ }
+  }, [pullMode, pullDays, pullSinceDays, targetBrand]);
+
   // Asks MyMarky what its posts endpoint actually returns, instead of inferring it. The pull can
   // only report what it read - when every brand reports the same 60 posts with no cursor, this is
   // the only way to tell a capped page from a genuinely small account.
   async function handleProbe() {
+    if (targetBrand === 'all') return; // the probe is per-brand; its button is disabled on All
     setProbing(true);
     setProbeResult(null);
     const probeCancel = new AbortController();
     const probeTimer = window.setTimeout(() => probeCancel.abort(), 45000);
     try {
       const adminPw = sessionStorage.getItem('lumensocial_pw') || '';
-      const res = await fetch('/api/mymarky-probe?brand=' + probeBrand, {
+      const res = await fetch('/api/mymarky-probe?brand=' + targetBrand, {
         method: 'POST',
         headers: { 'x-admin-password': adminPw },
         // Hard client-side stop via AbortController. The server bounds each MyMarky call, but if the
@@ -124,6 +159,9 @@ export function ApprovalQueue() {
         since_days: String(pullSinceDays),
         mode: pullMode,
       });
+      // The dropdown doubles as the pull scope: a specific brand pulls (and resets input) for
+      // that brand only; 'all' pulls every brand. The reset itself is always global server-side.
+      if (targetBrand !== 'all') params.set('brand', targetBrand);
 
       const res = await fetch('/api/pull-mymarky?' + params.toString(), {
         method: 'POST',
@@ -138,8 +176,11 @@ export function ApprovalQueue() {
         alert('Imported ' + (data.imported || 0) + ' posts from Mymarky!');
         fetchDrafts();
       } else {
-        setPullResult(data || { error: res.statusText });
-        alert('Pull failed: ' + (data?.error || res.statusText));
+        // A killed function (edge timeout) returns NO json and an empty statusText on HTTP/2 -
+        // that produced a bare "Pull failed:" with no clue. Always surface the HTTP status.
+        const why = data?.error || res.statusText || ('HTTP ' + res.status + ' from the server');
+        setPullResult(data || { error: why });
+        alert('Pull failed: ' + why);
       }
     } catch (err) {
       const aborted = err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError');
@@ -199,9 +240,11 @@ export function ApprovalQueue() {
   }
 
   async function handleApproveAll() {
-    const ids = drafts.map(d => d.id);
+    // Approves only what the brand filter is showing - never another brand's rows.
+    const ids = visibleDrafts.map(d => d.id);
     await supabase.from('scheduled_posts')
-      .update({ status: 'pending', updated_at: new Date().toISOString() }).in('id', ids);
+      .update({ status: 'pending', updated_at: new Date().toISOString() })
+      .in('id', ids);
     fetchDrafts();
   }
 
@@ -343,7 +386,13 @@ export function ApprovalQueue() {
 
 
 
-  const groupedDrafts = drafts.reduce<Record<string, DraftPost[]>>((acc, post) => {
+  // What the selected brand shows is what you act on: the dropdown filters the list, scopes
+  // Approve All, and drives the pull. 'all' = everything, no filtering.
+  const visibleDrafts = targetBrand === 'all' ? drafts
+    : drafts.filter(d => d.brand === (targetBrand === 'sae' ? 'S.A.E Method'
+      : targetBrand === 'tessera' ? 'Tessera Lumen' : 'HOAWS'));
+
+  const groupedDrafts = visibleDrafts.reduce<Record<string, DraftPost[]>>((acc, post) => {
     const dateKey = new Date(post.scheduled_at).toLocaleDateString('en-ZA', { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' });
     if (!acc[dateKey]) acc[dateKey] = [];
     acc[dateKey].push(post);
@@ -371,15 +420,19 @@ export function ApprovalQueue() {
           {/* Troubleshooting only: reveals what MyMarky really returns, so a "0 imported" result
               can be explained instead of guessed at. */}
           <select
-            value={probeBrand}
-            onChange={e => setProbeBrand(e.target.value as 'sae' | 'tessera' | 'hoaws')}
+            value={targetBrand}
+            onChange={e => setTargetBrand(e.target.value as 'all' | 'sae' | 'tessera' | 'hoaws')}
+            title="All brands: see/approve everything and pull every brand. Pick one brand to see, approve and pull only that brand this week."
             style={{ padding: '0.4rem', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)' }}
           >
+            <option value="all">All brands</option>
             <option value="sae">S.A.E Method</option>
             <option value="tessera">Tessera Lumen</option>
             <option value="hoaws">HOAWS</option>
           </select>
-          <button onClick={handleProbe} className="btn" style={{ background: 'var(--border)', color: 'var(--text)' }} disabled={probing}>
+          <button onClick={handleProbe} className="btn" style={{ background: 'var(--border)', color: 'var(--text)' }}
+            disabled={probing || targetBrand === 'all'}
+            title={targetBrand === 'all' ? 'Pick one brand first - the check runs per brand' : 'Ask MyMarky what this brand returns'}>
             {probing ? <span className="spinner" /> : null}
             {probing ? 'Checking...' : 'Check MyMarky'}
           </button>
@@ -390,10 +443,13 @@ export function ApprovalQueue() {
         </div>
       </div>
 
-      {drafts.length > 0 && (
+      {visibleDrafts.length > 0 && (
         <div style={{ marginBottom: '1rem', display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          <button onClick={handleApproveAll} className="btn btn-primary">Approve All ({drafts.length})</button>
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{drafts.length} drafts pending review</span>
+          <button onClick={handleApproveAll} className="btn btn-primary">Approve All ({visibleDrafts.length})</button>
+          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+            {visibleDrafts.length}{targetBrand !== 'all' ? ' shown for this brand' : ' drafts pending review'}
+            {targetBrand !== 'all' && drafts.length > visibleDrafts.length ? ` (${drafts.length} in total)` : ''}
+          </span>
         </div>
       )}
 
@@ -412,7 +468,15 @@ export function ApprovalQueue() {
       )}
 
       {loading && <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', color: 'var(--text-muted)' }}><span className="spinner" /><span>Loading...</span></div>}
-      {!loading && drafts.length === 0 && <div className="card"><p style={{ color: 'var(--text-muted)' }}>No drafts. Click "Generate Next Week" or generate media first in Images/Video tabs.</p></div>}
+      {!loading && visibleDrafts.length === 0 && (
+        <div className="card">
+          <p style={{ color: 'var(--text-muted)' }}>
+            {targetBrand === 'all'
+              ? 'No drafts. Click "Generate Next Week" or generate media first in Images/Video tabs.'
+              : 'No drafts for this brand right now.'}
+          </p>
+        </div>
+      )}
 
       <div className="card" style={{ marginBottom: '1rem' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -456,10 +520,16 @@ export function ApprovalQueue() {
           </div>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', margin: 0 }}>
             Fresh pull imports only new material: never anything already pulled (even if you deleted it), never anything already released.{' '}
-            <strong>Reset</strong> first deletes unpublished MyMarky posts from the queue, then pulls. Published posts and the already-pulled
-            record are kept.{' '}
+            <strong>Reset</strong> empties the ENTIRE queue first - every brand, every unapproved post, pulled or hand-made - then pulls.
+            Approved posts waiting for their slot, published posts, and the already-pulled record are kept.{' '}
+            {targetBrand !== 'all' && (
+              <strong>
+                The brand in the dropdown only limits what gets pulled back in, what you see, and what Approve All touches -
+                Reset always clears the whole queue.{' '}
+              </strong>
+            )}
             <strong>Force</strong> ignores the already-pulled check and will create duplicates.{' '}
-            <strong>Days</strong> is how many weekday slots to fill per brand.{' '}
+            <strong>Days</strong> is weekday slots per brand - 5 is one week, and your choice is remembered between visits.{' '}
             <strong>Only material created in last N days</strong> rejects anything older than N (default 30; set 0 to disable).
           </p>
         </div>
@@ -467,7 +537,7 @@ export function ApprovalQueue() {
 
       {probeResult && (
         <div className="card" style={{ marginTop: '1rem' }}>
-          <h3 style={{ marginBottom: '0.5rem' }}>MyMarky Check — {probeBrand.toUpperCase()}</h3>
+          <h3 style={{ marginBottom: '0.5rem' }}>MyMarky Check — {targetBrand.toUpperCase()}</h3>
           <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: 0 }}>
             What MyMarky actually returns for this account. Plain-language summary first, raw detail below.
           </p>
