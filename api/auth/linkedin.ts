@@ -2,18 +2,25 @@
 // Visit this URL to begin authorization: https://lumensocial.vercel.app/api/auth/linkedin
 
 export default async function handler(_req: Request) {
-  const clientId = process.env.LINKEDIN_CLIENT_ID!;
+  const url = new URL(_req.url);
+  const isHoaws = (url.searchParams.get('brand') || '').trim().toLowerCase() === 'hoaws';
+  const clientId = isHoaws
+    ? (process.env.LINKEDIN_CLIENT_ID_HOAWS || process.env.LINKEDIN_CLIENT_ID)
+    : process.env.LINKEDIN_CLIENT_ID;
+  if (!clientId) return new Response('LINKEDIN_CLIENT_ID is not configured', { status: 500 });
   const redirectUri = 'https://lumensocial.vercel.app/api/auth/linkedin-callback';
 
   // Requested OAuth 2.0 scopes for LinkedIn consent.
   const scopes = [
     'openid',
     'profile',
-    'w_member_social',
-    'email',
+    'offline_access',
+    ...(isHoaws
+      ? ['w_organization_social', 'rw_organization_admin', 'r_organization_social']
+      : ['w_member_social', 'email']),
   ].join(' ');
 
-  const state = crypto.randomUUID();
+  const state = isHoaws ? 'HOAWS' : 'default';
 
   const authUrl = new URL('https://www.linkedin.com/oauth/v2/authorization');
   authUrl.searchParams.set('response_type', 'code');

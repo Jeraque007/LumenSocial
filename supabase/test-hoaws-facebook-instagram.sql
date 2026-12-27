@@ -45,3 +45,14 @@ FROM scheduled_posts
 WHERE brand = 'HOAWS'
   AND pillar = 'HOAWS routing test'
 ORDER BY platform;
+
+-- EXPECTED:
+--   Facebook: success on HOAWS_FACEBOOK_PAGE_ACCESS_TOKEN / HOAWS_FACEBOOK_PAGE_ID
+--   Instagram: success on HOAWS_INSTAGRAM_ACCESS_TOKEN / numeric HOAWS_INSTAGRAM_BUSINESS_ACCOUNT_ID
+--
+-- Any status='failed' should include a provider error rather than only the stale
+-- "Publishing was interrupted" message. Re-run this check after each release:
+-- SELECT id, platform, brand, status, COALESCE(error_message, '') AS error_message
+-- FROM scheduled_posts
+-- WHERE brand = 'HOAWS' AND pillar = 'HOAWS routing test'
+-- ORDER BY platform;

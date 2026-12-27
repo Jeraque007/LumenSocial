@@ -15,6 +15,7 @@
 // the S.A.E channel or vice versa.
 
 import { applyAttribution } from './attribution';
+import { HUMENERA_BRAND, isHumeneraBrand } from '../brands';
 
 // Known channel IDs for the two channels. Override per brand with YOUTUBE_CHANNEL_ID /
 // HOAWS_YOUTUBE_CHANNEL_ID if a channel ID ever changes.
@@ -39,7 +40,7 @@ interface YouTubeCredentials {
  * fall back to the S.A.E Method defaults, mirroring the Facebook/Instagram connectors.
  */
 function resolveYouTubeCredentials(brand?: string): YouTubeCredentials {
-  const useHoawsCredentials = (brand || '').trim().toLowerCase() === 'hoaws';
+  const useHoawsCredentials = isHumeneraBrand(brand);
   // Static process.env accesses keep these variable names visible to the Vercel Edge bundler.
   if (useHoawsCredentials) {
     return {
@@ -50,7 +51,7 @@ function resolveYouTubeCredentials(brand?: string): YouTubeCredentials {
       refreshVar: 'HOAWS_YOUTUBE_REFRESH_TOKEN',
       channelVar: 'HOAWS_YOUTUBE_CHANNEL_ID',
       authUrl: 'https://lumensocial.vercel.app/api/auth/google?brand=HOAWS',
-      brandLabel: 'HOAWS',
+      brandLabel: HUMENERA_BRAND,
     };
   }
   return {

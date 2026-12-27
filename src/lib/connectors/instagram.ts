@@ -1,5 +1,6 @@
 // Instagram connector using Meta Graph API
 import { applyAttribution } from './attribution';
+import { isHumeneraBrand } from '../brands';
 
 // S.A.E Method's Instagram professional account. Only used when INSTAGRAM_BUSINESS_ACCOUNT_ID
 // is not set, so single-brand deployments keep working after the HOAWS split.
@@ -7,13 +8,12 @@ const SAE_ACCOUNT_ID = '17841400152764725';
 
 export async function postToInstagram(
   content: string,
-  mediaUrl?: string,
+  media?: string | string[],
   brand?: string
 ): Promise<{ success: boolean; error?: string }> {
   // Brand routing is case/whitespace insensitive so 'HOAWS', 'hoaws' and 'Hoaws ' all resolve
   // to the HOAWS credentials instead of silently publishing to S.A.E Method.
-  const normalizedBrand = (brand || '').trim().toLowerCase();
-  const useHoawsCredentials = normalizedBrand === 'hoaws';
+  const useHoawsCredentials = isHumeneraBrand(brand);
   const envPrefix = useHoawsCredentials ? 'HOAWS_INSTAGRAM_' : 'INSTAGRAM_';
   const brandLabel = brand?.trim() || 'S.A.E Method';
   const accessToken = (useHoawsCredentials
@@ -26,6 +26,8 @@ export async function postToInstagram(
     ? process.env.HOAWS_INSTAGRAM_GRAPH_USER_ID
     : process.env.INSTAGRAM_GRAPH_USER_ID)?.trim();
 
+  const mediaUrls = (Array.isArray(media) ? media : media ? [media] : []).filter(Boolean);
+  const mediaUrl = mediaUrls[0];
   if (!mediaUrl) {
     return { success: false, error: 'Instagram requires an image or video URL for posts' };
   }
@@ -68,36 +70,87 @@ export async function postToInstagram(
   for (const host of hosts) {
     for (const accountId of accountIds) {
       const containerUrl = `${host}/${accountId}/media`;
-      const containerBody: Record<string, string> = {
-        caption: finalContent,
-        access_token: accessToken,
-      };
+      let creationId: string;
+      if (!isVideo && mediaUrls.length > 1) {
+        const childIds: string[] = [];
+        let childCreationFailed = false;
+        for (const [index, imageUrl] of mediaUrls.entries()) {
+          const childResponse = await fetch(containerUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              image_url: imageUrl,
+              is_carousel_item: 'true',
+              access_token: accessToken,
+            }),
+          });
+          if (!childResponse.ok) {
+            attemptErrors.push(
+              `[${host} / ${accountId}] carousel image ${index + 1} creation failed: ${await childResponse.text()}`
+            );
+            childCreationFailed = true;
+            break;
+          }
+          const childData = await childResponse.json();
+          if (!childData.id) {
+            attemptErrors.push(
+              `[${host} / ${accountId}] carousel image ${index + 1} creation returned no id: ${JSON.stringify(childData)}`
+            );
+            childCreationFailed = true;
+            break;
+          }
+          childIds.push(childData.id);
+        }
+        if (childCreationFailed) continue;
 
-      if (isVideo) {
-        containerBody.video_url = mediaUrl;
-        containerBody.media_type = 'REELS';
+        const carouselResponse = await fetch(containerUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            caption: finalContent,
+            media_type: 'CAROUSEL',
+            children: childIds.join(','),
+            access_token: accessToken,
+          }),
+        });
+        if (!carouselResponse.ok) {
+          attemptErrors.push(`[${host} / ${accountId}] carousel container creation failed: ${await carouselResponse.text()}`);
+          continue;
+        }
+        const carouselData = await carouselResponse.json();
+        creationId = carouselData.id;
       } else {
-        containerBody.image_url = mediaUrl;
+        const containerBody: Record<string, string> = {
+          caption: finalContent,
+          access_token: accessToken,
+        };
+
+        if (isVideo) {
+          containerBody.video_url = mediaUrl;
+          containerBody.media_type = 'REELS';
+        } else {
+          containerBody.image_url = mediaUrl;
+        }
+
+        const containerResponse = await fetch(containerUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(containerBody),
+        });
+
+        if (!containerResponse.ok) {
+          const err = await containerResponse.text();
+          attemptErrors.push(`[${host} / ${accountId}] container creation failed: ${err}`);
+          continue;
+        }
+
+        const containerData = await containerResponse.json();
+        creationId = containerData.id;
       }
-
-      const containerResponse = await fetch(containerUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(containerBody),
-      });
-
-      if (!containerResponse.ok) {
-        const err = await containerResponse.text();
-        attemptErrors.push(`[${host} / ${accountId}] container creation failed: ${err}`);
-        continue;
-      }
-
-      const containerData = await containerResponse.json();
-      const creationId = containerData.id;
 
       if (!creationId) {
         attemptErrors.push(
-          `[${host} / ${accountId}] container creation returned no id: ${JSON.stringify(containerData)}`
+          `[${host} / ${accountId}] container creation returned no id`
         );
         continue;
       }

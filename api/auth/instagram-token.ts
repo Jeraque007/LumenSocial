@@ -42,7 +42,7 @@ export default async function handler(req: Request) {
   const requestedBrand = (url.searchParams.get('brand') || brandFromBody || '').trim();
   const isHoawsBrand = requestedBrand.toLowerCase() === 'hoaws';
   const envPrefix = isHoawsBrand ? 'HOAWS_INSTAGRAM_' : 'INSTAGRAM_';
-  const brandName = isHoawsBrand ? 'HOAWS' : 'S.A.E Method';
+  const brandName = isHoawsBrand ? 'Humenera.com' : 'S.A.E Method';
 
   // If no token, show the setup page
   if (!shortLivedToken) {
@@ -192,7 +192,7 @@ export default async function handler(req: Request) {
           <h3>Brand</h3>
           <select id="brandInput" style="width:100%;padding:0.75rem;background:#0a0a0a;color:#f5f5f5;border:1px solid #2a2a2a;border-radius:6px;font-size:1rem;">
             <option value="S.A.E Method">S.A.E Method</option>
-            <option value="HOAWS">HOAWS</option>
+            <option value="HOAWS">Humenera.com</option>
           </select>
           <p>The IDs returned below are read from the token itself and use the matching
           INSTAGRAM_* or HOAWS_INSTAGRAM_* variable names.</p>

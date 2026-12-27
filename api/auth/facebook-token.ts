@@ -36,7 +36,7 @@ const KNOWN_BRANDS = [
     userTokenVar: 'FACEBOOK_USER_ACCESS_TOKEN',
   },
   {
-    name: 'HOAWS',
+    name: 'Humenera.com',
     pageId: '430882193436029',
     pageIdVar: 'HOAWS_FACEBOOK_PAGE_ID',
     pageTokenVar: 'HOAWS_FACEBOOK_PAGE_ACCESS_TOKEN',

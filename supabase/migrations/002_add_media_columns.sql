@@ -1,5 +1,5 @@
 ﻿-- Add multi-image and video support to scheduled_posts
--- media_urls: JSON array of image URLs (up to 3 per platform)
+-- media_urls: JSON array of image URLs (platform-specific limits are enforced by the publishing APIs)
 -- video_url: dedicated video URL field (separate from media_url for clarity)
 
 ALTER TABLE scheduled_posts ADD COLUMN IF NOT EXISTS media_urls TEXT;

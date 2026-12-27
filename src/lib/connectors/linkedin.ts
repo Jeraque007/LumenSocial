@@ -3,14 +3,41 @@
 // Authorize at: https://lumensocial.vercel.app/api/auth/linkedin
 
 import { applyAttribution } from './attribution';
+import { HUMENERA_BRAND, isHumeneraBrand } from '../brands';
 
-async function getValidLinkedInToken(usePersonalCredentials: boolean): Promise<string> {
-  const accessToken = usePersonalCredentials
-    ? process.env.LINKEDIN_PERSONAL_ACCESS_TOKEN
-    : process.env.LINKEDIN_ACCESS_TOKEN;
-  const refreshToken = usePersonalCredentials
-    ? process.env.LINKEDIN_PERSONAL_REFRESH_TOKEN
-    : process.env.LINKEDIN_REFRESH_TOKEN;
+type LinkedInCredentialSet = 'default' | 'personal' | 'hoaws';
+
+function getLinkedInCredentials(credentialSet: LinkedInCredentialSet) {
+  if (credentialSet === 'hoaws') {
+    return {
+      accessToken: process.env.LINKEDIN_ACCESS_TOKEN_HOAWS,
+      refreshToken: process.env.LINKEDIN_REFRESH_TOKEN_HOAWS,
+      clientId: process.env.LINKEDIN_CLIENT_ID_HOAWS || process.env.LINKEDIN_CLIENT_ID,
+      clientSecret: process.env.LINKEDIN_PRIMARY_CLIENT_SECRET_HOAWS || process.env.LINKEDIN_PRIMARY_CLIENT_SECRET || process.env.LINKEDIN_CLIENT_SECRET,
+      label: HUMENERA_BRAND,
+    };
+  }
+  if (credentialSet === 'personal') {
+    return {
+      accessToken: process.env.LINKEDIN_PERSONAL_ACCESS_TOKEN,
+      refreshToken: process.env.LINKEDIN_PERSONAL_REFRESH_TOKEN,
+      clientId: process.env.LINKEDIN_CLIENT_ID,
+      clientSecret: process.env.LINKEDIN_CLIENT_SECRET,
+      label: 'personal',
+    };
+  }
+  return {
+    accessToken: process.env.LINKEDIN_ACCESS_TOKEN,
+    refreshToken: process.env.LINKEDIN_REFRESH_TOKEN,
+    clientId: process.env.LINKEDIN_CLIENT_ID,
+    clientSecret: process.env.LINKEDIN_CLIENT_SECRET,
+    label: 'default',
+  };
+}
+
+async function getValidLinkedInToken(credentialSet: LinkedInCredentialSet): Promise<string> {
+  const credentials = getLinkedInCredentials(credentialSet);
+  const { accessToken, refreshToken, clientId, clientSecret } = credentials;
 
   // Check stored access token with a lightweight introspection call
   if (accessToken) {
@@ -19,8 +46,8 @@ async function getValidLinkedInToken(usePersonalCredentials: boolean): Promise<s
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         token: accessToken,
-        client_id: process.env.LINKEDIN_CLIENT_ID!,
-        client_secret: process.env.LINKEDIN_CLIENT_SECRET!,
+        client_id: clientId || '',
+        client_secret: clientSecret || '',
       }),
     });
     if (check.ok) {
@@ -37,9 +64,7 @@ async function getValidLinkedInToken(usePersonalCredentials: boolean): Promise<s
 
   if (!refreshToken) {
     throw new Error(
-      (usePersonalCredentials
-        ? 'LINKEDIN_PERSONAL_ACCESS_TOKEN is expired and LINKEDIN_PERSONAL_REFRESH_TOKEN is not set. '
-        : 'LINKEDIN_ACCESS_TOKEN is expired and LINKEDIN_REFRESH_TOKEN is not set. ') +
+      `${credentials.label} LinkedIn access token is expired and no refresh token is configured. ` +
       'Re-authorize at https://lumensocial.vercel.app/api/auth/linkedin'
     );
   }
@@ -50,8 +75,8 @@ async function getValidLinkedInToken(usePersonalCredentials: boolean): Promise<s
     body: new URLSearchParams({
       grant_type: 'refresh_token',
       refresh_token: refreshToken,
-      client_id: process.env.LINKEDIN_CLIENT_ID!,
-      client_secret: process.env.LINKEDIN_CLIENT_SECRET!,
+      client_id: clientId || '',
+      client_secret: clientSecret || '',
     }),
   });
 
@@ -69,6 +94,16 @@ async function getValidLinkedInToken(usePersonalCredentials: boolean): Promise<s
 }
 
 const LINKEDIN_VERSION = '202603';
+
+function normalizeLinkedInOrganizationUrn(value: string | undefined, fallback: string): string {
+  const trimmed = (value || '').trim();
+  if (/^urn:li:organization:\d+$/.test(trimmed)) return trimmed;
+
+  const companyUrlMatch = trimmed.match(/linkedin\.com\/company\/(\d+)/i);
+  if (companyUrlMatch) return `urn:li:organization:${companyUrlMatch[1]}`;
+
+  return fallback;
+}
 
 function linkedInHeaders(accessToken: string): Record<string, string> {
   return {
@@ -193,22 +228,35 @@ async function uploadLinkedInVideo(accessToken: string, ownerUrn: string, mediaU
 
 export async function postToLinkedin(
   content: string,
-  mediaUrl?: string,
+  media?: string | string[],
   brand?: string
 ): Promise<{ success: boolean; error?: string }> {
-  // Brand routing is case/whitespace insensitive so 'HOAWS', 'hoaws' and 'Hoaws ' all resolve to
-  // Sylvana Ellis' main PERSONAL LinkedIn profile instead of silently publishing to the S.A.E
-  // organisation account (urn:li:organization:136814040). Facebook and Instagram keep their own
-  // HOAWS routing - this only changes LinkedIn.
+  // Brand routing is case/whitespace insensitive. HOAWS posts to its own LinkedIn Company Page;
+  // Tessera Lumen uses its personal-profile credentials, and every other brand uses the default
+  // organisation credentials.
   const normalizedBrand = (brand || '').trim().toLowerCase();
-  const usePersonalCredentials = normalizedBrand === 'tessera lumen' || normalizedBrand === 'hoaws';
-  const authorUrn = usePersonalCredentials
-    ? (process.env.LINKEDIN_PERSONAL_AUTHOR_URN || 'urn:li:person:fIIDbdJEw4')
-    : (process.env.LINKEDIN_AUTHOR_URN || 'urn:li:organization:136814040');
+  const credentialSet: LinkedInCredentialSet =
+    isHumeneraBrand(brand)
+      ? 'hoaws'
+      : normalizedBrand === 'tessera lumen'
+        ? 'personal'
+        : 'default';
+  const authorUrn = credentialSet === 'hoaws'
+    ? normalizeLinkedInOrganizationUrn(
+        // Never fall back to LINKEDIN_AUTHOR_URN: that is the S.A.E Method page.
+        process.env.HOAWS_LINKEDIN_AUTHOR_URN,
+        'urn:li:organization:147080384'
+      )
+    : credentialSet === 'personal'
+      ? (process.env.LINKEDIN_PERSONAL_AUTHOR_URN || 'urn:li:person:fIIDbdJEw4')
+      : normalizeLinkedInOrganizationUrn(
+          process.env.LINKEDIN_AUTHOR_URN,
+          'urn:li:organization:136814040'
+        );
 
   let accessToken: string;
   try {
-    accessToken = await getValidLinkedInToken(usePersonalCredentials);
+    accessToken = await getValidLinkedInToken(credentialSet);
   } catch (e: unknown) {
     return { success: false, error: (e as Error).message };
   }
@@ -225,18 +273,41 @@ export async function postToLinkedin(
     },
   };
 
-  if (mediaUrl) {
+  const mediaUrls = (Array.isArray(media) ? media : media ? [media] : []).filter(Boolean);
+  if (mediaUrls.length > 0) {
     try {
-      const isVideo = /\.(mp4|mov|avi|webm)(\?|$)/i.test(mediaUrl);
-      const mediaUrn = isVideo
-        ? await uploadLinkedInVideo(accessToken, authorUrn, mediaUrl)
-        : await uploadLinkedInImage(accessToken, authorUrn, mediaUrl);
-      postBody.content = {
-        media: {
-          id: mediaUrn,
-          ...(isVideo ? { title: finalContent.substring(0, 100) } : { altText: finalContent.substring(0, 4086) }),
-        },
-      };
+      const isVideo = /\.(mp4|mov|avi|webm)(\?|$)/i.test(mediaUrls[0]);
+      if (isVideo) {
+        const mediaUrn = await uploadLinkedInVideo(accessToken, authorUrn, mediaUrls[0]);
+        postBody.content = {
+          media: {
+            id: mediaUrn,
+            title: finalContent.substring(0, 100),
+          },
+        };
+      } else {
+        const imageUrns: string[] = [];
+        for (const [index, mediaUrl] of mediaUrls.entries()) {
+          try {
+            imageUrns.push(await uploadLinkedInImage(accessToken, authorUrn, mediaUrl));
+          } catch (error: unknown) {
+            throw new Error(`LinkedIn image ${index + 1} upload failed: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+
+        postBody.content = imageUrns.length === 1
+          ? {
+              media: {
+                id: imageUrns[0],
+                altText: finalContent.substring(0, 4086),
+              },
+            }
+          : {
+              multiImage: {
+                images: imageUrns.map((id) => ({ id, altText: finalContent.substring(0, 4086) })),
+              },
+            };
+      }
     } catch (e: unknown) {
       return { success: false, error: (e as Error).message };
     }

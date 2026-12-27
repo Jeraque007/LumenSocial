@@ -20,7 +20,7 @@ const MYMARKY_API = 'https://api.mymarky.ai/api';
 const BRANDS: Record<string, { key?: string; id?: string; fallback: string }> = {
   sae: { key: 'MYMARKY_API_KEY_SAE', id: 'MYMARKY_BUSINESS_ID_SAE', fallback: 'cd72203a-32bf-4832-9b72-6bb767b2da90' },
   tessera: { key: 'MYMARKY_API_KEY_TESSERA', id: 'MYMARKY_BUSINESS_ID_TESSERA', fallback: 'e2258821-9e9a-43b0-bff3-0e7419d6368a' },
-  hoaws: { key: 'MYMARKY_API_KEY_HOAWS', id: 'MYMARKY_BUSINESS_ID_HOAWS', fallback: 'd36bd055-5dca-49e7-b1d4-2f218e6c051f' },
+  hoaws: { key: 'MYMARKY_API_KEY_HOAWS', id: 'MYMARKY_BUSINESS_ID_HOAWS', fallback: '677ad7bb-2ab7-4c31-95f0-259a290984d8' },
 };
 
 // RUNTIME MUST MATCH api/pull-mymarky.ts.
@@ -32,8 +32,9 @@ export const config = { runtime: 'edge', maxDuration: 60 };
 
 // The statuses the pull will actually import. Anything else is released or not ready.
 const IMPORTABLE = new Set(['NEW', 'DRAFT']);
-// The pull's default since_days. The verdict quotes it so "nothing imported" is never ambiguous.
-const WINDOW_DAYS = 30;
+// The pull's default since_days. The verdict quotes the requested window so "nothing imported"
+// is measured against the same setting as the Pull Week button.
+const DEFAULT_WINDOW_DAYS = 30;
 const PER_REQUEST_MS = 8000;
 const MAX_WORKSPACES = 12;
 
@@ -91,10 +92,12 @@ function pickList(body: Json): Json[] {
   return [];
 }
 
-function analysePosts(items: Json[]): PostSummary {
+function analysePosts(items: Json[], windowDays: number): PostSummary {
   const statuses: Record<string, number> = {};
   const times: number[] = [];
-  const cutoff = Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  const cutoff = windowDays > 0
+    ? Date.now() - windowDays * 24 * 60 * 60 * 1000
+    : 0;
   let importableNow = 0;
 
   for (const item of items) {
@@ -139,6 +142,10 @@ export default async function handler(req: Request) {
     const slug = (new URL(req.url).searchParams.get('brand') || 'sae').toLowerCase();
     const brand = BRANDS[slug];
     if (!brand) return new Response(JSON.stringify({ error: 'Unknown brand: ' + slug }), { status: 400 });
+    const rawWindow = parseInt(new URL(req.url).searchParams.get('since_days') || '', 10);
+    const windowDays = Number.isFinite(rawWindow) && rawWindow >= 0
+      ? Math.min(rawWindow, 365)
+      : DEFAULT_WINDOW_DAYS;
 
     const apiKey = (brand.key ? (process.env[brand.key] || '') : '').trim();
     const businessId = (brand.id ? (process.env[brand.id] || '') : '').trim() || brand.fallback;
@@ -156,7 +163,7 @@ export default async function handler(req: Request) {
     const bizRes = both[1];
 
     const baselineItems = pickList(baselineRes.body);
-    const baseline = analysePosts(baselineItems);
+    const baseline = analysePosts(baselineItems, windowDays);
 
     const rawBusinesses = pickList(bizRes.body)
       .filter(function (b: Json) { return b && (typeof b.id === 'string' || typeof b.business_id === 'string'); })
@@ -182,7 +189,7 @@ export default async function handler(req: Request) {
             statuses: {}, importableNow: 0,
           } as WorkspaceRow;
         }
-        const a = analysePosts(pickList(res.body));
+        const a = analysePosts(pickList(res.body), windowDays);
         return {
           id: id, name: name, configured: false, httpStatus: res.status,
           count: a.count, newestCreated: a.newestCreated, oldestCreated: a.oldestCreated,
@@ -217,31 +224,41 @@ export default async function handler(req: Request) {
       verdict = 'Could not list workspaces (HTTP ' + bizRes.status +
         '), so we cannot tell whether the new material sits in a different one. The configured workspace holds ' +
         baseline.count + ' posts, newest ' + (baseline.newestAgeDays === null ? '?' : baseline.newestAgeDays) +
-        ' days old, ' + baseline.importableNow + ' importable inside ' + WINDOW_DAYS + ' days. Error: ' + bizRes.error;
+        ' days old, ' + baseline.importableNow + ' importable inside ' + windowDays + ' days. Error: ' + bizRes.error;
     } else if (configuredRow.newestAgeDays !== null
-        && configuredRow.newestAgeDays <= WINDOW_DAYS
+        && (windowDays === 0 || configuredRow.newestAgeDays <= windowDays)
         && (!freshest || configuredRow.id === freshest.id
             || (configuredRow.newestAgeDays as number) <= (freshest.newestAgeDays as number))) {
       verdict = 'The configured workspace "' + configuredRow.name + '" has ' + configuredRow.count +
         ' posts, newest ' + configuredRow.newestAgeDays + ' days old, and ' + configuredRow.importableNow +
-        ' of them are NEW/DRAFT inside the ' + WINDOW_DAYS +
+        ' of them are NEW/DRAFT inside the ' + windowDays +
         '-day window. MyMarky has the material - if the pull still imported nothing, the blocker is on our side (already-pulled ledger or status filter), not MyMarky.';
     } else if (freshest && freshest.id !== configuredRow.id
-        && (freshest.newestAgeDays as number) <= WINDOW_DAYS) {
+        && (windowDays === 0 || (freshest.newestAgeDays as number) <= windowDays)) {
       verdict = 'FOUND IT. The pull reads workspace "' + configuredRow.name + '" (' + configuredRow.id +
         '), which holds ' + configuredRow.count + ' posts, newest ' +
         (configuredRow.newestAgeDays === null ? '?' : configuredRow.newestAgeDays) +
-        ' days old - nothing inside the ' + WINDOW_DAYS + '-day window. But workspace "' + freshest.name +
+        ' days old - nothing inside the ' + windowDays + '-day window. But workspace "' + freshest.name +
         '" (' + freshest.id + ') under the SAME API key holds ' + freshest.count + ' posts, newest ' +
         freshest.newestAgeDays + ' days old, ' + freshest.importableNow + ' importable. Set MYMARKY_BUSINESS_ID_' +
         slug.toUpperCase() + ' to ' + freshest.id + ' and pull again.';
     } else if (!configuredInList && summaries.length > 0) {
-      verdict = 'FOUND IT. The configured workspace id ' + businessId + ' is NOT among the ' + summaries.length +
-        ' workspaces this API key can see. The key is pointed at a workspace it cannot read - re-check MYMARKY_BUSINESS_ID_' +
-        slug.toUpperCase() + '.';
+      const readable = summaries.filter(function (s) { return !s.error; });
+      if (readable.length === 1) {
+        const visible = readable[0];
+        verdict = 'FOUND IT. The configured workspace id ' + businessId + ' is NOT among the ' + summaries.length +
+          ' workspaces this API key can see. The only readable workspace is "' + visible.name + '" (' + visible.id +
+          ') with ' + visible.importableNow + ' importable posts. Set MYMARKY_BUSINESS_ID_' + slug.toUpperCase() +
+          ' to ' + visible.id + ' and pull again.';
+      } else {
+        verdict = 'FOUND IT. The configured workspace id ' + businessId + ' is NOT among the ' + summaries.length +
+          ' workspaces this API key can see. The key is pointed at a workspace it cannot read - re-check MYMARKY_BUSINESS_ID_' +
+          slug.toUpperCase() + '. Readable workspace IDs: ' +
+          (readable.length ? readable.map(function (s) { return s.id; }).join(', ') : 'none') + '.';
+      }
     } else {
       verdict = 'This API key sees ' + summaries.length + ' workspace(s) and none of them holds material newer than ' +
-        WINDOW_DAYS + ' days. The freshest is "' + (freshest ? freshest.name : 'n/a') + '" at ' +
+        windowDays + ' days. The freshest is "' + (freshest ? freshest.name : 'n/a') + '" at ' +
         (freshest ? freshest.newestAgeDays : '?') + ' days old. The new material is either in a different MyMarky account (a different API key) or was never pushed into MyMarky.';
     }
 
@@ -296,6 +313,7 @@ export default async function handler(req: Request) {
     const elapsedSec = ((Date.now() - started) / 1000).toFixed(1);
     const payload = {
       brand: slug,
+      since_days: windowDays,
       businessId: businessId,
       elapsedSec: elapsedSec,
       verdict: verdict,
@@ -313,4 +331,3 @@ export default async function handler(req: Request) {
     });
   }
 }
-

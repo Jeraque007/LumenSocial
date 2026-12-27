@@ -7,9 +7,10 @@
 --   with the row, so the very next pull happily re-imports the same material. Deleting a post
 --   therefore un-did the "already pulled" protection.
 --
---   This table is the durable memory. A row is INSERTED when a post is pulled and is NEVER
---   deleted by the app - not by purge, not by reset, not by deleting the scheduled post itself.
---   Dedupe is checked against this table, so material stays "seen" forever.
+--   This table is the durable memory. A row is INSERTED when a post is pulled and stays recorded
+--   when its scheduled post is deleted. Reset releases a ledger row only when it removes the
+--   corresponding MyMarky-sourced draft from the queue, allowing that reset's follow-up pull to
+--   rebuild it. Posts deleted earlier remain suppressed.
 --
 --   recorded_at is kept for auditing ("when did we first pull this?") and is not used for dedupe.
 -- ---------------------------------------------------------------------------

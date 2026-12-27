@@ -17,7 +17,7 @@ export default async function handler(req: Request) {
 
   const accessVar = isHoawsGrant ? 'HOAWS_YOUTUBE_ACCESS_TOKEN' : 'YOUTUBE_ACCESS_TOKEN';
   const refreshVar = isHoawsGrant ? 'HOAWS_YOUTUBE_REFRESH_TOKEN' : 'YOUTUBE_REFRESH_TOKEN';
-  const brandLabel = isHoawsGrant ? 'HOAWS' : 'S.A.E Method';
+  const brandLabel = isHoawsGrant ? 'Humenera.com' : 'S.A.E Method';
   const expectedChannelId = isHoawsGrant ? 'UCvcko1F9hbSN2cYEJgRnkvQ' : 'UC05CiyeaqlzPXFEeAO485OQ';
   const expectedChannelLabel = isHoawsGrant
     ? '@HOAWS-963 (UCvcko1F9hbSN2cYEJgRnkvQ)'

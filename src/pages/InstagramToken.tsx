@@ -40,7 +40,7 @@ export function InstagramToken() {
       <p style={{ color: 'var(--text-muted)', marginBottom: '1.5rem', fontSize: '0.875rem' }}>
         Validate an Instagram token (IGAA...) for the selected brand and confirm whether it can be used
         directly with the Instagram Graph API. The account ID is read from the token, so the S.A.E Method and
-        HOAWS credentials can never be mixed up.
+        Humenera.com credentials can never be mixed up.
       </p>
 
       <div className="card" style={{ maxWidth: '700px' }}>
@@ -49,11 +49,11 @@ export function InstagramToken() {
             <label>Brand these credentials belong to</label>
             <select className="select" value={brand} onChange={(e) => setBrand(e.target.value)}>
               <option value="S.A.E Method">S.A.E Method (INSTAGRAM_*)</option>
-              <option value="HOAWS">HOAWS (HOAWS_INSTAGRAM_*)</option>
+              <option value="HOAWS">Humenera.com (HOAWS_INSTAGRAM_*)</option>
             </select>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.75rem', marginTop: '0.5rem' }}>
               The account ID is read from the token itself, so the HOAWS variables always target the
-              HOAWS Instagram account.
+              Humenera.com Instagram account.
             </p>
           </div>
           <div className="form-group">

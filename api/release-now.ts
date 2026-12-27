@@ -3,6 +3,7 @@
 // Publishes a single pending post immediately, bypassing its scheduled time.
 
 import { createClient } from '@supabase/supabase-js';
+import { parseMediaUrls } from '../src/lib/connectors/media';
 
 const supabase = createClient(
   process.env.VITE_SUPABASE_URL!,
@@ -11,14 +12,14 @@ const supabase = createClient(
 
 type Platform = 'linkedin' | 'facebook' | 'instagram' | 'youtube';
 
-async function postToPlatform(platform: Platform, content: string, mediaUrl?: string, brand?: string) {
+async function postToPlatform(platform: Platform, content: string, mediaUrl?: string | string[], brand?: string) {
   switch (platform) {
     case 'linkedin': { const { postToLinkedin } = await import('../src/lib/connectors/linkedin'); return postToLinkedin(content, mediaUrl, brand); }
     case 'facebook': { const { postToFacebook } = await import('../src/lib/connectors/facebook'); return postToFacebook(content, mediaUrl, brand); }
     case 'instagram': { const { postToInstagram } = await import('../src/lib/connectors/instagram'); return postToInstagram(content, mediaUrl, brand); }
     // YouTube routes by brand: 'HOAWS' -> HOAWS_YOUTUBE_* (@HOAWS-963), otherwise YOUTUBE_*
     // (@sylvana_sae). One Google account, one channel per grant - the connector verifies it.
-    case 'youtube': { const { postToYoutube } = await import('../src/lib/connectors/youtube'); return postToYoutube(content, mediaUrl, brand); }
+    case 'youtube': { const { postToYoutube } = await import('../src/lib/connectors/youtube'); return postToYoutube(content, Array.isArray(mediaUrl) ? mediaUrl[0] : mediaUrl, brand); }
     default: return { success: false, error: 'Unsupported platform: ' + platform };
   }
 }
@@ -74,36 +75,48 @@ export default async function handler(req: Request) {
     return new Response(JSON.stringify({ error: 'Post was already claimed by another release attempt (scheduled cron or background scheduler)' }), { status: 409, headers: { 'Content-Type': 'application/json' } });
   }
 
-  // Attempt to publish — up to 3 retries with exponential backoff, matching cron behaviour
-  const mediaUrl = (post.video_url || post.media_url) ?? undefined;
-  let result: { success: boolean; error?: string } = { success: false, error: 'Not attempted' };
-  const maxRetries = 3;
+  // A platform may accept a post even if its response is lost, so retries can create duplicates.
+  const parsedMedia = post.video_url
+    ? { urls: [] as string[] }
+    : parseMediaUrls(post.media_urls, post.media_url);
+  const media = post.video_url || parsedMedia.urls;
+  let result: { success: boolean; error?: string };
+  const heartbeat = setInterval(() => {
+    void supabase.from('scheduled_posts')
+      .update({ updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('status', 'publishing');
+  }, 30 * 1000);
   try {
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      try {
-        result = await postToPlatform(post.platform as Platform, post.content, mediaUrl, post.brand);
-        if (result.success) break;
-        // Don't retry auth errors — they won't self-resolve
-        if (result.error && (result.error.includes('401') || result.error.includes('403') || result.error.includes('Unauthorized') || result.error.includes('invalid_grant'))) break;
-      } catch (attemptError: unknown) {
-        result = { success: false, error: 'Attempt ' + attempt + ' failed: ' + (attemptError instanceof Error ? attemptError.message : String(attemptError)) };
-      }
-      if (attempt < maxRetries && !result.success) await new Promise(r => setTimeout(r, attempt * 2000));
-    }
-  } catch (fatalError: unknown) {
-    result = { success: false, error: 'Fatal error: ' + (fatalError instanceof Error ? fatalError.message : String(fatalError)) };
+    result = parsedMedia.error
+      ? { success: false, error: parsedMedia.error }
+      : await postToPlatform(post.platform as Platform, post.content, media, post.brand);
+  } catch (error: unknown) {
+    result = { success: false, error: error instanceof Error ? error.message : String(error) };
+  } finally {
+    clearInterval(heartbeat);
   }
 
   if (result.success) {
-    await supabase.from('scheduled_posts')
+    const { error: updateError } = await supabase.from('scheduled_posts')
       .update({ status: 'published', published_at: new Date().toISOString(), updated_at: new Date().toISOString() })
       .eq('id', id);
+    if (updateError) {
+      return new Response(JSON.stringify({
+        success: false,
+        error: 'The platform confirmed publication, but LumenSocial could not save that result. Do not retry; verify the destination account. Database error: ' + updateError.message,
+      }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+    }
     return new Response(JSON.stringify({ success: true, platform: post.platform }), { headers: { 'Content-Type': 'application/json' } });
   } else {
-    await supabase.from('scheduled_posts')
-      .update({ status: 'failed', error_message: result.error || 'Release failed', updated_at: new Date().toISOString() })
+    const failureMessage = 'Publishing was not confirmed and was not retried automatically to avoid duplicate posts. Verify the destination account before taking further action. Provider error: ' + (result.error || 'No success response received');
+    const { error: updateError } = await supabase.from('scheduled_posts')
+      .update({ status: 'failed', error_message: failureMessage, updated_at: new Date().toISOString() })
       .eq('id', id);
-    return new Response(JSON.stringify({ success: false, error: result.error }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify({
+      success: false,
+      error: updateError ? failureMessage + ' Could not save the failure status: ' + updateError.message : failureMessage,
+    }), { status: 500, headers: { 'Content-Type': 'application/json' } });
   }
 }
 

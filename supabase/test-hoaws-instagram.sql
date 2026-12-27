@@ -81,7 +81,8 @@ ORDER BY scheduled_at DESC;
 --   status='failed', error mentions 401/403         → token expired/revoked →
 --       re-authorize the Instagram Graph API
 --   status='failed', error mentions 4 or 5xx        → transient Meta API error →
---       re-run this test (release-now already retries 3× with backoff)
+--       verify the IG feed before attempting another release; ambiguous outcomes
+--       are no longer retried automatically to avoid duplicate posts.
 -- ============================================================================
 -- SELECT
 --   id,

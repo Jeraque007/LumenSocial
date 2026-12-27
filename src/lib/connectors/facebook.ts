@@ -3,6 +3,7 @@
 // Obtain a Page Access Token via: /api/auth/facebook-token
 
 import { applyAttribution } from './attribution';
+import { isHumeneraBrand } from '../brands';
 
 const FACEBOOK_IMAGE_LIMIT_BYTES = 10 * 1024 * 1024;
 const FACEBOOK_IMAGE_TYPES = new Set([
@@ -202,13 +203,12 @@ async function sendWithPageTokenFallback(
 
 export async function postToFacebook(
   content: string,
-  mediaUrl?: string,
+  media?: string | string[],
   brand?: string
 ): Promise<{ success: boolean; error?: string }> {
   // Brand routing is case/whitespace insensitive so 'HOAWS', 'hoaws' and 'Hoaws ' all resolve
   // to the HOAWS Page instead of silently publishing to the S.A.E Method Page.
-  const normalizedBrand = (brand || '').trim().toLowerCase();
-  const useHoawsCredentials = normalizedBrand === 'hoaws';
+  const useHoawsCredentials = isHumeneraBrand(brand);
   const brandLabel = brand?.trim() || 'S.A.E Method';
   const accessToken = (useHoawsCredentials
     ? process.env.HOAWS_FACEBOOK_PAGE_ACCESS_TOKEN
@@ -252,12 +252,16 @@ export async function postToFacebook(
     tokens: tokenCandidates,
   };
 
+  const mediaUrls = (Array.isArray(media) ? media : media ? [media] : []).filter(Boolean);
+  const mediaUrl = mediaUrls[0];
   const isVideo = Boolean(mediaUrl && /\.(mp4|mov|avi|webm)(\?|$)/i.test(mediaUrl));
 
-  if (mediaUrl && !isVideo) {
-    const mediaError = await validateFacebookMediaUrl(mediaUrl);
-    if (mediaError) {
-      return { success: false, error: mediaError };
+  if (mediaUrls.length > 0 && !isVideo) {
+    for (const [index, imageUrl] of mediaUrls.entries()) {
+      const mediaError = await validateFacebookMediaUrl(imageUrl);
+      if (mediaError) {
+        return { success: false, error: `Facebook image ${index + 1}: ${mediaError}` };
+      }
     }
   }
 
@@ -301,6 +305,65 @@ export async function postToFacebook(
       uploadVideo,
       pageCredentials
     );
+  } else if (mediaUrl && mediaUrls.length > 1) {
+    const photoIds: string[] = [];
+    for (const [index, imageUrl] of mediaUrls.entries()) {
+      const uploadBody = new URLSearchParams({
+        url: imageUrl,
+        published: 'false',
+        access_token: pageCredentials.tokens[0],
+      });
+      let uploadResponse = await fetch(`https://graph.facebook.com/v25.0/${pageId}/photos`, {
+        method: 'POST',
+        body: uploadBody,
+      });
+      let uploadText = await uploadResponse.text();
+
+      if (!uploadResponse.ok) {
+        const shouldDerivePageToken =
+          isPageTokenRequiredError(uploadText) ||
+          (isTokenExpiredError(uploadText) && pageCredentials.tokens.length > 1);
+        const pageToken = shouldDerivePageToken
+          ? await resolvePageAccessToken(pageCredentials.pageId, pageCredentials.tokens)
+          : null;
+
+        if (pageToken && pageToken !== pageCredentials.tokens[0]) {
+          uploadResponse = await fetch(`https://graph.facebook.com/v25.0/${pageId}/photos`, {
+            method: 'POST',
+            body: new URLSearchParams({
+              url: imageUrl,
+              published: 'false',
+              access_token: pageToken,
+            }),
+          });
+          uploadText = await uploadResponse.text();
+        }
+      }
+
+      if (!uploadResponse.ok) {
+        return {
+          success: false,
+          error: `Facebook image ${index + 1} upload failed (${uploadResponse.status}): ${uploadText}`,
+        };
+      }
+
+      let uploadData: { id?: string };
+      try {
+        uploadData = JSON.parse(uploadText);
+      } catch {
+        return { success: false, error: `Facebook image ${index + 1} upload returned invalid JSON: ${uploadText}` };
+      }
+      if (!uploadData.id) {
+        return { success: false, error: `Facebook image ${index + 1} upload returned no photo ID: ${uploadText}` };
+      }
+      photoIds.push(uploadData.id);
+    }
+
+    url = `https://graph.facebook.com/v25.0/${pageId}/feed`;
+    body = { message: finalContent };
+    photoIds.forEach((photoId, index) => {
+      body[`attached_media[${index}]`] = JSON.stringify({ media_fbid: photoId });
+    });
   } else if (mediaUrl) {
     url = `https://graph.facebook.com/v25.0/${pageId}/photos`;
     body = {

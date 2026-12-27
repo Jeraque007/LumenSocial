@@ -3,8 +3,9 @@
 // THREE RULES, and that is the whole job:
 //   1. Only import NEW material (status NEW or DRAFT, created within since_days).
 //   2. Never import anything already pulled before - including material whose scheduled post has
-//      since been deleted. Enforced by the mymarky_seen ledger (migration 009), which is written
-//      on pull and NEVER deleted by the app.
+//      since been deleted. Enforced by the mymarky_seen ledger (migration 009). Reset is the
+//      exception: it releases ledger entries for MyMarky drafts it removes, so its follow-up pull
+//      can rebuild that queue. Posts deleted earlier remain suppressed.
 //   3. Never import anything already released - a PUBLISHED/SCHEDULED MyMarky post is never ours,
 //      and published rows in scheduled_posts keep blocking their content.
 //
@@ -14,8 +15,8 @@
 //   reset  EMPTIES THE ENTIRE UNAPPROVED QUEUE FIRST - every brand, MyMarky-sourced or
 //          hand-made, draft/failed/rejected - so "if it is not approved, it is not there".
 //          Then imports as fresh would. KEPT: published history, approved rows waiting for
-//          their slot (pending), and the mymarky_seen ledger - the UI has always promised
-//          "published posts and the already-pulled record are kept", and it now does both.
+//          their slot (pending), and ledger entries for posts outside the removed draft queue.
+//          Ledger entries for MyMarky drafts removed by this reset are released for this pull.
 //          ?brand= does NOT scope the reset (it is always global); it only limits what the
 //          pull brings back in.
 //
@@ -79,7 +80,7 @@ const BRANDS = [
     // cannot silently disable the brand.
     name: 'HOAWS',
     apiKey: () => process.env.MYMARKY_API_KEY_HOAWS || '',
-    businessId: () => process.env.MYMARKY_BUSINESS_ID_HOAWS || 'd36bd055-5dca-49e7-b1d4-2f218e6c051f',
+    businessId: () => process.env.MYMARKY_BUSINESS_ID_HOAWS || '677ad7bb-2ab7-4c31-95f0-259a290984d8',
     scheduleHour: 16,
     // HOAWS owns a YouTube channel from 2026-10-08 (@HOAWS-963 / UCvcko1F9hbSN2cYEJgRnkvQ), so
     // video posts now import a youtube row too. It uploads with HOAWS_YOUTUBE_* credentials.
@@ -111,6 +112,8 @@ interface BrandReport {
   skippedAlreadyPulled: number;
   skippedReleased: number;
   skippedTooOld: number;
+  resetRequeuedCandidates?: number;
+  recoveryCandidates?: number;
   // How many posts MyMarky returned, broken down by status. Present whenever posts came back but
   // nothing was imported, so "0 imported" always has a visible reason instead of being silent.
   statusCounts?: Record<string, number>;
@@ -178,6 +181,13 @@ function signature(brand: string, content: string): string {
   return brand.toLowerCase() + '::' + content.trim().toLowerCase().slice(0, 300);
 }
 
+function sourcePostIdFromRow(mymarkyId: string, platform: string): string {
+  const suffix = '_' + platform;
+  return platform && mymarkyId.endsWith(suffix)
+    ? mymarkyId.slice(0, -suffix.length)
+    : mymarkyId;
+}
+
 // Weekday slots are counted from `from`, so a brand continues filling the calendar from where its
 // last post already sits. Starting from "today" every run made successive pulls target the same
 // weekdays again, stacking two posts on the same day for the same platform.
@@ -234,6 +244,10 @@ function extractPosts(body: unknown): MymarkyPost[] {
   const b = body as Record<string, unknown>;
   if (Array.isArray(b.items)) return b.items as MymarkyPost[];
   if (Array.isArray(b.data)) return b.data as MymarkyPost[];
+  if (Array.isArray(b.posts)) return b.posts as MymarkyPost[];
+  if (Array.isArray(b.content)) return b.content as MymarkyPost[];
+  if (Array.isArray(b.results)) return b.results as MymarkyPost[];
+  if (Array.isArray(b.rows)) return b.rows as MymarkyPost[];
   return [];
 }
 
@@ -259,7 +273,7 @@ function newestCreatedMs(posts: MymarkyPost[]): number {
 function importableInWindow(posts: MymarkyPost[], cutoff: number): number {
   let n = 0;
   for (const p of posts) {
-    if (!p || !IMPORTABLE_STATUSES.has(p.status || '')) continue;
+    if (!p || !IMPORTABLE_STATUSES.has((p.status || '').toUpperCase())) continue;
     const t = Date.parse(p.created_at || '');
     if (Number.isNaN(t)) continue;
     if (cutoff > 0 && t < cutoff) continue;
@@ -279,22 +293,27 @@ interface WorkspaceChoice {
 async function resolveWorkspace(apiKey: string, configuredId: string, cutoff: number): Promise<WorkspaceChoice> {
   const headers = { Authorization: 'Bearer ' + apiKey };
 
-  // Step 1: does the configured workspace still hold anything we could import? If yes, stop here -
-  // this is the happy path and must not change behaviour for a brand that is already working.
+  // Read the configured workspace once, then compare every alternative workspace that is
+  // readable under this API key. The old first-meaningful-post check was too weak: a stale
+  // workspace that contains one NEW/DRAFT post can mask a live workspace with the new week.
   const first = await fetchWithTimeout(
-    MYMARKY_API + '/businesses/' + configuredId + '/posts?limit=100', headers, 20000
+    MYMARKY_API + '/businesses/' + configuredId + '/posts?limit=100', headers, 8000
   );
+  let configuredPosts: MymarkyPost[] = [];
   if (first && first.ok) {
     const body = await first.json().catch(() => null);
-    const n = importableInWindow(extractPosts(body), cutoff);
-    if (n > 0) return { id: configuredId, importable: n };
+    configuredPosts = extractPosts(body);
   }
 
-  // Step 2: stale or unreadable. Ask which workspaces this key can see and pick the one that would
-  // actually import. Kept deliberately conservative - a candidate must hold importable posts, and
-  // ties go to the workspace with the newest material.
-  const listRes = await fetchWithTimeout(MYMARKY_API + '/businesses?limit=100', headers, 20000);
-  if (!listRes || !listRes.ok) return { id: configuredId, importable: 0 };
+  const configuredCount = importableInWindow(configuredPosts, cutoff);
+  const configuredNewest = newestCreatedMs(configuredPosts);
+
+  // Ask which workspaces this key can see and pick the one that would actually import the newest
+  // material. A candidate must hold importable posts; ties and older material do not justify a switch.
+  const listRes = await fetchWithTimeout(MYMARKY_API + '/businesses?limit=100', headers, 8000);
+  if (!listRes || !listRes.ok) {
+    return { id: configuredId, importable: configuredCount };
+  }
 
   const listBody = await listRes.json().catch(() => null);
   const candidates = pickArray(listBody, ['businesses', 'data', 'items', 'results', 'rows'])
@@ -306,7 +325,7 @@ async function resolveWorkspace(apiKey: string, configuredId: string, cutoff: nu
       const id = String(b.id || b.business_id);
       if (id === configuredId) return null;
       const res = await fetchWithTimeout(
-        MYMARKY_API + '/businesses/' + id + '/posts?limit=100', headers, 20000
+        MYMARKY_API + '/businesses/' + id + '/posts?limit=100', headers, 8000
       );
       if (!res || !res.ok) return null;
       const posts = extractPosts(await res.json().catch(() => null));
@@ -324,7 +343,12 @@ async function resolveWorkspace(apiKey: string, configuredId: string, cutoff: nu
     if (!c || c.count <= 0) continue;
     if (!best || c.count > best.count || (c.count === best.count && c.newest > best.newest)) best = c;
   }
-  if (!best) return { id: configuredId, importable: 0 };
+  if (!best) return { id: configuredId, importable: configuredCount };
+  if (configuredCount > 0 &&
+      (best.count < configuredCount ||
+       (best.count === configuredCount && best.newest <= configuredNewest))) {
+    return { id: configuredId, importable: configuredCount };
+  }
   return { id: best.id, name: best.name || '(unnamed)', switchedFrom: configuredId, importable: best.count };
 }
 
@@ -336,7 +360,8 @@ async function fetchAll<T>(table: string, columns: string, filterNotNull?: strin
     let q = supabase.from(table).select(columns).range(from, from + pageSize - 1);
     if (filterNotNull) q = q.not(filterNotNull, 'is', null);
     const { data, error } = await q;
-    if (error || !data || data.length === 0) break;
+    if (error) throw new Error('Failed to fetch ' + table + ': ' + error.message);
+    if (!data || data.length === 0) break;
     rows.push(...(data as T[]));
     if (data.length < pageSize) break;
   }
@@ -354,9 +379,11 @@ export default async function handler(req: Request) {
   try {
     const url = new URL(req.url);
     const modeParam = url.searchParams.get('mode');
-    const mode = modeParam === 'force' || modeParam === 'reset' ? modeParam : 'fresh';
+    const mode: 'fresh' | 'force' | 'reset' | 'recover' =
+      modeParam === 'force' || modeParam === 'reset' || modeParam === 'recover' ? modeParam : 'fresh';
     const force = mode === 'force';
     const reset = mode === 'reset';
+    const recover = mode === 'recover';
     // Weekday slots to fill per brand.
     const maxPosts = Math.min(Math.max(parseInt(url.searchParams.get('days') || '5', 10) || 5, 1), 25);
     // How far back to accept material. Default 30 days; 0 disables the check.
@@ -384,42 +411,110 @@ export default async function handler(req: Request) {
         { status: 400, headers: { 'Content-Type': 'application/json' } }
       );
     }
+    if (recover && (brandParam !== 'sae' || selectedBrands.length !== 1)) {
+      return new Response(
+        JSON.stringify({ error: 'Recovery mode is restricted to brand=sae.' }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
 
     const reports: BrandReport[] = [];
     let totalImported = 0;
+    const resetDraftSourcesByBrand = new Map<string, Set<string>>();
 
     // RESET = EMPTY THE ENTIRE UNAPPROVED QUEUE, GLOBALLY. Product decision (it was brand-
     // scoped for a day, which left other brands' drafts sitting there and looked like the reset
     // had failed):
     //   deleted - every draft/failed/rejected row, ALL brands, MyMarky-sourced OR hand-made.
     //             "If it is not approved, it is not there."
-    //   kept    - published history, approved rows waiting for their slot (pending), and the
-    //             mymarky_seen ledger. The UI has always promised "published posts and the
-    //             already-pulled record are kept" - it now actually does both. Keeping the
-    //             ledger means a reset can never resurrect material you deleted; the trade-off
-    //             is an "0 imported" when every source is already recorded, which the report's
-    //             skippedAlreadyPulled now explains instead of hiding.
+    //   kept    - published history, approved rows waiting for their slot (pending), and ledger
+    //             entries unrelated to drafts removed by this reset. Release ledger entries for
+    //             MyMarky-sourced drafts removed here so the following pull can rebuild them.
+    //             Posts deleted earlier remain suppressed because they have no scheduled draft
+    //             row to release.
     //   ?brand= - does NOT scope the reset; it only limits what the pull below brings back in.
     if (reset) {
       const { data, error } = await supabase
         .from('scheduled_posts')
-        .select('id')
+        .select('id, brand, mymarky_id, platform, status')
         .in('status', ['draft', 'failed', 'rejected']);
       if (error) throw new Error('reset failed: ' + error.message);
-      const ids = (data || []).map(r => r.id as string);
+      const rows = data || [];
+      const ids = rows.map(r => r.id as string);
       if (ids.length > 0) {
         const { error: delErr } = await supabase.from('scheduled_posts').delete().in('id', ids);
         if (delErr) throw new Error('reset delete failed: ' + delErr.message);
       }
+
+      for (const row of rows) {
+        if (row.status !== 'draft' || !row.brand || !row.mymarky_id) continue;
+        const sourceId = sourcePostIdFromRow(String(row.mymarky_id), String(row.platform || ''));
+        if (!sourceId) continue;
+        let sourceIds = resetDraftSourcesByBrand.get(row.brand);
+        if (!sourceIds) {
+          sourceIds = new Set<string>();
+          resetDraftSourcesByBrand.set(row.brand, sourceIds);
+        }
+        sourceIds.add(sourceId);
+      }
+
+      for (const [brandName, sourceIds] of resetDraftSourcesByBrand) {
+        const { error: ledgerError } = await supabase
+          .from('mymarky_seen')
+          .delete()
+          .eq('brand', brandName)
+          .in('mymarky_id', Array.from(sourceIds));
+        if (ledgerError) {
+          throw new Error('reset ledger release failed for ' + brandName + ': ' + ledgerError.message);
+        }
+      }
     }
 
-    // RULE 2 memory: every MyMarky post ever pulled, per brand. Survives deletion of the
-    // scheduled post, so deleted material is never re-imported.
+    // RULE 2 memory: avoid duplicates, but not forever.
+    // A ledger row is obsolete when no scheduled row for that source still exists. Normal fresh
+    // pulls must therefore be able to rebuild deleted/missing drafts for every brand. Reset is
+    // still more explicit: it removes its queue first and releases only the ledger entries tied
+    // to drafts removed by that reset.
     const seenRows = await fetchAll<{ mymarky_id: string; brand: string; signature: string }>(
       'mymarky_seen', 'mymarky_id, brand, signature'
     );
-    const seenIds = new Set(seenRows.map(r => r.mymarky_id));
-    const seenSigs = new Set(seenRows.map(r => r.signature));
+    const scheduledSources = await fetchAll<{
+      brand: string;
+      mymarky_id: string;
+      platform: string;
+    }>('scheduled_posts', 'brand, mymarky_id, platform', 'mymarky_id');
+
+    const scheduledSourceKeys = new Set(
+      scheduledSources
+        .filter(row => row.brand && row.mymarky_id)
+        .map(row =>
+          row.brand + '::' +
+          sourcePostIdFromRow(row.mymarky_id, row.platform || '')
+        )
+    );
+
+    // Recovery mode is retained as an alias for normal fresh pull behavior. Ledger entries whose
+    // source row is missing are eligible for re-import on fresh and force pulls. Entries with a
+    // live scheduled row remain blocked.
+    let recoveryCandidateIds = new Set<string>();
+    for (const row of seenRows) {
+      if (!scheduledSourceKeys.has(row.brand + '::' + row.mymarky_id)) {
+        if (recover && row.brand === 'S.A.E Method') {
+          recoveryCandidateIds.add(row.mymarky_id);
+        }
+      }
+    }
+
+    const seenIds = new Set(
+      seenRows
+        .filter(row => scheduledSourceKeys.has(row.brand + '::' + row.mymarky_id))
+        .map(row => row.mymarky_id)
+    );
+    const seenSigs = new Set(
+      seenRows
+        .filter(row => scheduledSourceKeys.has(row.brand + '::' + row.mymarky_id))
+        .map(row => row.signature)
+    );
 
     // RULE 3, independent of the ledger: anything already RELEASED stays blocked even if the
     // mymarky_seen ledger has been cleared. The ledger alone is not enough - clearing it (which the
@@ -481,6 +576,13 @@ export default async function handler(req: Request) {
         skippedReleased: 0,
         skippedTooOld: 0,
       };
+      const resetCandidates = resetDraftSourcesByBrand.get(brand.name);
+      if (resetCandidates && resetCandidates.size > 0) {
+        report.resetRequeuedCandidates = resetCandidates.size;
+      }
+      if (recover && brand.name === 'S.A.E Method') {
+        report.recoveryCandidates = recoveryCandidateIds.size;
+      }
       reports.push(report);
 
       // Rows staged for ONE insert per brand (see the batching note in the file header):
@@ -560,10 +662,7 @@ export default async function handler(req: Request) {
           break;
         }
         const pageBody = await res.json().catch(() => null);
-        const pagePosts: MymarkyPost[] = Array.isArray(pageBody?.items) ? pageBody.items
-          : Array.isArray(pageBody?.data) ? pageBody.data
-          : Array.isArray(pageBody) ? pageBody
-          : [];
+        const pagePosts = extractPosts(pageBody);
         const fresh = absorb(pagePosts);
         pages++;
 
@@ -627,7 +726,7 @@ export default async function handler(req: Request) {
       for (const post of posts) {
         if (slots >= maxPosts) break;
         // RULE 3: anything MyMarky considers released is never ours to publish.
-        if (!IMPORTABLE_STATUSES.has(post.status || '')) {
+        if (!IMPORTABLE_STATUSES.has((post.status || '').toUpperCase())) {
           report.skippedReleased++;
           continue;
         }

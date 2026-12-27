@@ -1,5 +1,6 @@
 ﻿import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
+import { displayBrand } from '../lib/brands';
 import { POSTS_RELEASED_EVENT } from '../components/Layout';
 
 interface Post {
@@ -152,7 +153,7 @@ export function PostHistory() {
             <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem', fontSize: '0.75rem', flexWrap: 'wrap' }}>
               <span className={`status-badge status-${post.status}`}>{post.status}</span>
               <span className="status-badge status-pending">{PLATFORM_LABELS[post.platform] || post.platform}</span>
-              {post.brand && <span style={{ color: 'var(--accent)' }}>{post.brand}</span>}
+              {post.brand && <span style={{ color: 'var(--accent)' }}>{displayBrand(post.brand)}</span>}
               {post.pillar && <span style={{ color: 'var(--text-muted)' }}>{post.pillar}</span>}
             </div>
 

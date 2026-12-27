@@ -1,4 +1,4 @@
-const DEFAULT_ATTRIBUTION = 'Posted by LumenSocial';
+const DEFAULT_ATTRIBUTION = 'Powered by Humenera.com';
 
 function isAttributionEnabled(): boolean {
   const raw = process.env.POST_ATTRIBUTION_ENABLED;
