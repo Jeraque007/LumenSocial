@@ -1,5 +1,5 @@
 -- HOAWS Instagram access token - renewal reminder
--- Reminder date: 2027-02-04
+-- Reminder date: 2027-02-02
 -- Recipient: digital@hoaws.co.za
 -- Token refreshed: 2026-12-04.
 
@@ -9,10 +9,10 @@ VALUES (
   jsonb_build_object(
     'enabled', true,
     'month', 2,
-    'day', 4,
+    'day', 2,
     'emailTo', 'digital@hoaws.co.za',
     'tokenLabel', 'HOAWS Instagram access token',
-    'expiresOn', '2027-02-04',
+    'expiresOn', '2027-02-02',
     'lastSentOn', NULL,
     'provider', 'instagram',
     'brand', 'HOAWS',

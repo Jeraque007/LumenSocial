@@ -65,6 +65,21 @@ async function checkInstagram(name: string, setting: string, storedExpiry?: stri
 }
 
 async function checkFacebook(name: string, setting: string): Promise<LoginStatus> {
+  const page = await checkFacebookToken(name, setting);
+  // Posting (see connectors/facebook.ts) replaces an expired page token with a fresh one made from
+  // the user token, so an expired page token only matters when that backup fails too.
+  const userSetting = setting.replace('_PAGE_', '_USER_');
+  const pageId = env(setting.replace('_ACCESS_TOKEN', '_ID'));
+  if (page.state === 'ok' || page.state === 'unknown' || !env(setting) || !env(userSetting) || !pageId) return page;
+  if (page.state === 'broken' && !/expired/i.test(page.detail)) return page;
+  const r = await call(`https://graph.facebook.com/v25.0/${pageId}?fields=access_token&access_token=${encodeURIComponent(env(userSetting))}`);
+  if (r.ok && r.data?.access_token) return checkFacebookToken(name, userSetting);
+  if (page.state === 'expiring') return page;
+  if (outage(r.status)) return { ...page, state: 'unknown', detail: 'Facebook did not answer' };
+  return { name, setting: userSetting, state: 'broken', detail: 'The main and backup logins have both stopped working. Backup: ' + (r.data?.error?.message || 'Facebook gave no page login') };
+}
+
+async function checkFacebookToken(name: string, setting: string): Promise<LoginStatus> {
   const base = { name, setting };
   const token = env(setting);
   if (!token) return { ...base, state: 'broken', detail: 'Not set in Vercel' };
@@ -175,6 +190,8 @@ export async function GET(req: Request) {
   const logins = await checkAll();
   if (caller === 'admin') return json({ logins, emailReady: emailReady() });
 
+  // Names and states only, so the daily result can be read in the Vercel logs.
+  console.log('token-reminder:', logins.map(l => `${l.name}=${l.state}${l.expiresOn ? ' until ' + l.expiresOn : ''}`).join('; '));
   const attention = logins.filter(l => l.state === 'broken' || l.state === 'expiring');
   if (!attention.length) return json({ success: true, sent: false, logins });
   const broken = attention.filter(l => l.state === 'broken').length;
