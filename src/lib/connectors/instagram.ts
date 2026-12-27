@@ -15,10 +15,11 @@ export async function postToInstagram(
   // to the HOAWS credentials instead of silently publishing to S.A.E Method.
   const useHoawsCredentials = isHumeneraBrand(brand);
   const envPrefix = useHoawsCredentials ? 'HOAWS_INSTAGRAM_' : 'INSTAGRAM_';
+  const tokenVar = useHoawsCredentials ? 'HOAWS_INSTAGRAM_ACCESS_TOKEN' : 'INSTAGRAM_ACCESS_TOKEN_SAE';
   const brandLabel = brand?.trim() || 'S.A.E Method';
   const accessToken = (useHoawsCredentials
     ? process.env.HOAWS_INSTAGRAM_ACCESS_TOKEN
-    : process.env.INSTAGRAM_ACCESS_TOKEN)?.trim();
+    : process.env.INSTAGRAM_ACCESS_TOKEN_SAE || process.env.INSTAGRAM_ACCESS_TOKEN)?.trim();
   const businessAccountId = (useHoawsCredentials
     ? process.env.HOAWS_INSTAGRAM_BUSINESS_ACCOUNT_ID
     : process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID || SAE_ACCOUNT_ID)?.trim();
@@ -33,7 +34,7 @@ export async function postToInstagram(
   }
 
   if (!accessToken) {
-    return { success: false, error: `${envPrefix}ACCESS_TOKEN is not set for brand "${brandLabel}"` };
+    return { success: false, error: `${tokenVar} is not set for brand "${brandLabel}"` };
   }
 
   if (!businessAccountId) {
@@ -221,9 +222,9 @@ export async function postToInstagram(
   return {
     success: false,
     error:
-      `Instagram publish failed for brand "${brandLabel}" using ${envPrefix}ACCESS_TOKEN ` +
+      `Instagram publish failed for brand "${brandLabel}" using ${tokenVar} ` +
       `(account IDs: ${accountIds.join(', ')}; hosts tried: ${hosts.join(', ')}): ${attemptErrors.join(' | ')}` +
-      wrongIdTypeHint(attemptErrors, envPrefix) + tokenFormatHint(attemptErrors, envPrefix, brandLabel),
+      wrongIdTypeHint(attemptErrors, envPrefix) + tokenFormatHint(attemptErrors, tokenVar, brandLabel),
   };
 }
 
@@ -251,13 +252,13 @@ function wrongIdTypeHint(attemptErrors: string[], envPrefix: string): string {
 // (truncated, quoted or padded) rather than merely being sent to the wrong host: an IGAA token
 // on graph.facebook.com produces that same noise on that one host, which is why this hint only
 // fires when no host could parse it.
-function tokenFormatHint(attemptErrors: string[], envPrefix: string, brand: string): string {
+function tokenFormatHint(attemptErrors: string[], tokenVar: string, brand: string): string {
   const allUnparseable =
     attemptErrors.length > 0 &&
     attemptErrors.every((entry) => /Cannot parse access token/i.test(entry));
 
   return allUnparseable
-    ? ` Hint: ${envPrefix}ACCESS_TOKEN could not be parsed by any host, so the token itself looks malformed ` +
+    ? ` Hint: ${tokenVar} could not be parsed by any host, so the token itself looks malformed ` +
       `for brand "${brand}". Re-issue it at /api/auth/instagram-token?brand=${encodeURIComponent(brand)} and set ` +
       `the new IGAA long-lived token in Vercel Production, checking for truncation, quotes or stray whitespace.`
     : '';

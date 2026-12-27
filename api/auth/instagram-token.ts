@@ -1,6 +1,6 @@
 // Instagram token validation / refresh helper
 // Validates whether an incoming IGAA token already works against the Instagram Graph API.
-// If it already does, the app should use it directly as INSTAGRAM_ACCESS_TOKEN and
+// If it already does, the app should use it directly as INSTAGRAM_ACCESS_TOKEN_SAE (or HOAWS_INSTAGRAM_ACCESS_TOKEN for Humenera.com) and
 // rotate it using the refresh flow when it is close to expiry.
 //
 // Usage:
@@ -42,6 +42,7 @@ export default async function handler(req: Request) {
   const requestedBrand = (url.searchParams.get('brand') || brandFromBody || '').trim();
   const isHoawsBrand = requestedBrand.toLowerCase() === 'hoaws';
   const envPrefix = isHoawsBrand ? 'HOAWS_INSTAGRAM_' : 'INSTAGRAM_';
+  const tokenVar = isHoawsBrand ? 'HOAWS_INSTAGRAM_ACCESS_TOKEN' : 'INSTAGRAM_ACCESS_TOKEN_SAE';
   const brandName = isHoawsBrand ? 'Humenera.com' : 'S.A.E Method';
 
   // If no token, show the setup page
@@ -359,7 +360,7 @@ export default async function handler(req: Request) {
           success: true,
           already_valid: true,
           token_type: 'instagram_graph_access_token',
-          message: 'This token already works with the Instagram Graph API. Use it directly as INSTAGRAM_ACCESS_TOKEN and refresh it with the Instagram refresh token flow when it approaches expiry.',
+          message: 'This token already works with the Instagram Graph API. Use it directly as INSTAGRAM_ACCESS_TOKEN_SAE (or HOAWS_INSTAGRAM_ACCESS_TOKEN for Humenera.com) and refresh it with the Instagram refresh token flow when it approaches expiry.',
           brand: brandName,
           graph_user_id: currentAccountId,
           username: currentTokenData.username,
@@ -371,7 +372,7 @@ export default async function handler(req: Request) {
           // posts to the wrong account, and the app-scoped id returned in "id" is rejected with
           // error 100 / subcode 33.
           env_vars_to_set: {
-            [`${envPrefix}ACCESS_TOKEN`]: shortLivedToken,
+            [tokenVar]: shortLivedToken,
             ...(currentAccountId ? {
               [`${envPrefix}BUSINESS_ACCOUNT_ID`]: currentAccountId,
               [`${envPrefix}GRAPH_USER_ID`]: currentAccountId,
@@ -602,7 +603,7 @@ export default async function handler(req: Request) {
         detected_account_id: resolvedAccountId,
         detected_username: resolvedUsername,
         env_vars_to_set: {
-          [`${envPrefix}ACCESS_TOKEN`]: longLivedToken,
+          [tokenVar]: longLivedToken,
           ...(accountIdForEnv ? { [`${envPrefix}BUSINESS_ACCOUNT_ID`]: accountIdForEnv } : {}),
           ...(accountIdForEnv ? { [`${envPrefix}GRAPH_USER_ID`]: accountIdForEnv } : {}),
         },

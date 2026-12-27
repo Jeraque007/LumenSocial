@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
 import { FolderImport } from '../components/FolderImport';
+import { LoginHealth } from '../components/LoginHealth';
 import { displayBrand, isHumeneraBrand } from '../lib/brands';
 
 interface DraftPost {
@@ -309,6 +310,8 @@ export function ApprovalQueue() {
           </select>
         </div>
       </div>
+
+      <LoginHealth />
 
       <FolderImport onImported={fetchDrafts} />
 
