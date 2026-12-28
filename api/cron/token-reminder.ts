@@ -150,7 +150,8 @@ async function checkAll(): Promise<LoginStatus[]> {
   const checks: [string, string, Promise<LoginStatus>][] = [
     ['S.A.E and Tessera Lumen Facebook', 'FACEBOOK_PAGE_ACCESS_TOKEN', checkFacebook('S.A.E and Tessera Lumen Facebook', 'FACEBOOK_PAGE_ACCESS_TOKEN')],
     ['S.A.E and Tessera Lumen Instagram', 'INSTAGRAM_ACCESS_TOKEN_SAE', checkInstagram('S.A.E and Tessera Lumen Instagram', 'INSTAGRAM_ACCESS_TOKEN_SAE', dates.token_reminder_instagram_sae)],
-    ['S.A.E and Tessera Lumen YouTube', 'YOUTUBE_REFRESH_TOKEN', checkYouTube('S.A.E and Tessera Lumen YouTube', 'YOUTUBE_REFRESH_TOKEN')],
+    ['S.A.E YouTube', 'YOUTUBE_REFRESH_TOKEN', checkYouTube('S.A.E YouTube', 'YOUTUBE_REFRESH_TOKEN')],
+    ['Tessera Lumen YouTube', 'TESSERA_YOUTUBE_REFRESH_TOKEN', checkYouTube('Tessera Lumen YouTube', 'TESSERA_YOUTUBE_REFRESH_TOKEN')],
     ['S.A.E LinkedIn page', 'LINKEDIN_ACCESS_TOKEN', checkLinkedIn('S.A.E LinkedIn page', 'LINKEDIN_ACCESS_TOKEN', 'LINKEDIN_REFRESH_TOKEN', liId, liSecret)],
     ['Tessera Lumen LinkedIn (Sylvana)', 'LINKEDIN_PERSONAL_ACCESS_TOKEN', checkLinkedIn('Tessera Lumen LinkedIn (Sylvana)', 'LINKEDIN_PERSONAL_ACCESS_TOKEN', 'LINKEDIN_PERSONAL_REFRESH_TOKEN', liId, liSecret)],
     ['Humenera Facebook', 'HOAWS_FACEBOOK_PAGE_ACCESS_TOKEN', checkFacebook('Humenera Facebook', 'HOAWS_FACEBOOK_PAGE_ACCESS_TOKEN')],

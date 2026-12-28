@@ -11,3 +11,7 @@ export function isHumeneraBrand(brand?: string | null): boolean {
 export function displayBrand(brand: string): string {
   return isHumeneraBrand(brand) ? HUMENERA_BRAND : brand;
 }
+
+export function isTesseraBrand(brand?: string | null): boolean {
+  return (brand || '').trim().toLowerCase() === 'tessera lumen';
+}

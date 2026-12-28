@@ -1,26 +1,29 @@
 ﻿// YouTube connector using YouTube Data API v3
 //
-// TWO channels, ONE Google account. Both channels below are managed by the same Gmail login, but
+// One grant per channel. The channels may be managed by the same Gmail login, but
 // the YouTube Data API has no per-request channel selector (onBehalfOfContentOwner is for content
 // partners only) - a grant always posts to the channel picked when the grant was created in
 // Google's account / brand-account chooser. So each brand carries its own token pair, following the
 // same split the Facebook and Instagram connectors use:
 //   brand 'S.A.E Method' (default) -> @sylvana_sae - UC05CiyeaqlzPXFEeAO485OQ - YOUTUBE_*
 //   brand 'HOAWS'                  -> @HOAWS-963   - UCvcko1F9hbSN2cYEJgRnkvQ  - HOAWS_YOUTUBE_*
+//   brand 'Tessera Lumen'          -> Oracle of Sophia - UCA3kP021LKR00jzdWeJJ5WA - TESSERA_YOUTUBE_*
 // Grants are minted at /api/auth/google (select the S.A.E channel in Google's chooser) and at
-// /api/auth/google?brand=HOAWS (select the HOAWS channel).
+// /api/auth/google?brand=HOAWS (select the HOAWS channel) and /api/auth/google?brand=TESSERA.
 //
 // Before any upload the connector asks channels.list which channel the token actually acts on and
 // refuses to publish on a mismatch, so a swapped or stale env var can never post HOAWS content to
 // the S.A.E channel or vice versa.
 
 import { applyAttribution } from './attribution';
-import { HUMENERA_BRAND, isHumeneraBrand } from '../brands';
+import { HUMENERA_BRAND, isHumeneraBrand, isTesseraBrand } from '../brands';
 
 // Known channel IDs for the two channels. Override per brand with YOUTUBE_CHANNEL_ID /
 // HOAWS_YOUTUBE_CHANNEL_ID if a channel ID ever changes.
 const SAE_CHANNEL_ID = 'UC05CiyeaqlzPXFEeAO485OQ';   // @sylvana_sae - "Sovereign Authority Expansion"
 const HOAWS_CHANNEL_ID = 'UCvcko1F9hbSN2cYEJgRnkvQ'; // @HOAWS-963 - "HOAWS - Human Online Administrative Web Solutions"
+
+const TESSERA_CHANNEL_ID = 'UCA3kP021LKR00jzdWeJJ5WA'; // "Oracle of Sophia - Tessera Lumen"
 
 interface YouTubeCredentials {
   accessToken?: string;
@@ -52,6 +55,19 @@ function resolveYouTubeCredentials(brand?: string): YouTubeCredentials {
       channelVar: 'HOAWS_YOUTUBE_CHANNEL_ID',
       authUrl: 'https://lumensocial.vercel.app/api/auth/google?brand=HOAWS',
       brandLabel: HUMENERA_BRAND,
+    };
+  }
+  // Never falls back to the S.A.E grant: a video on the wrong channel cannot be recalled.
+  if (isTesseraBrand(brand)) {
+    return {
+      accessToken: process.env.TESSERA_YOUTUBE_ACCESS_TOKEN,
+      refreshToken: process.env.TESSERA_YOUTUBE_REFRESH_TOKEN,
+      expectedChannelId: (process.env.TESSERA_YOUTUBE_CHANNEL_ID || '').trim() || TESSERA_CHANNEL_ID,
+      accessVar: 'TESSERA_YOUTUBE_ACCESS_TOKEN',
+      refreshVar: 'TESSERA_YOUTUBE_REFRESH_TOKEN',
+      channelVar: 'TESSERA_YOUTUBE_CHANNEL_ID',
+      authUrl: 'https://lumensocial.vercel.app/api/auth/google?brand=TESSERA',
+      brandLabel: 'Tessera Lumen',
     };
   }
   return {

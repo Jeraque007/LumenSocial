@@ -37,8 +37,8 @@ export interface FolderResult {
 // Hours are UTC; South Africa is UTC+2. Where each brand posts is decided in the connectors:
 //   S.A.E Method   its own Facebook, Instagram, YouTube and LinkedIn page
 //   Humenera.com   its own Facebook, Instagram, YouTube and LinkedIn page
-//   Tessera Lumen  S.A.E Method's Facebook, Instagram and YouTube (on purpose), and Sylvana's
-//                  personal LinkedIn profile
+//   Tessera Lumen  S.A.E Method's Facebook and Instagram (on purpose), its own YouTube channel,
+//                  and Sylvana's personal LinkedIn profile
 const BRANDS = [
   { key: 'humenera', name: 'Humenera.com', tag: /#humenera\b/gi, hours: { main: 16, site: 16 } },
   { key: 'tessera', name: 'Tessera Lumen', tag: /#tesseralumen\b/gi, hours: { main: 13, site: 13 } },
