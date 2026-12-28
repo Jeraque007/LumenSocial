@@ -118,7 +118,7 @@ export function FolderImport({ onImported }: { onImported: () => void }) {
           <input type="file" multiple disabled={!!busy} onChange={handlePick} style={{ display: 'none' }} {...{ webkitdirectory: '' }} />
         </label>
         <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>
-          Choose one brand's month folder. Each post keeps its own date and arrives as a draft.
+          Choose one brand's month folder. Each post keeps its own date and arrives as a draft. The words come from the Notepad file in each day's folder.
         </span>
       </div>
 

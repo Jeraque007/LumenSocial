@@ -8,6 +8,9 @@
 //   <day>/captions.md + <day>/images/1.jpg.. + <day>/clip.mp4    (S.A.E main set)
 //   <day>/images/site-captions.md + site-1.jpg.. + site-clip.mp4 (S.A.E website set)
 //   captions.md beside the day folders, with one "## Friday 1 January: ..." block per day
+//
+// A Notepad file in a day folder (captions.txt, post-text.txt or posts.txt) always wins: it is what
+// the owner reads and edits, so that day's .md files are then only used to spot missing platforms.
 
 export type ImportPlatform = 'linkedin' | 'facebook' | 'instagram' | 'youtube';
 export type Edition = 'main' | 'site';
@@ -49,6 +52,12 @@ const LIMITS: Record<ImportPlatform, number> = { linkedin: 3000, facebook: 63206
 
 // Notes to the person uploading by hand. They must never reach a published caption.
 const INSTRUCTION = /^(?:upload\s+`|\*\*(?:post|photo post|video|reel|reel or story|document title):\*\*|the clips? ha(?:s|ve) no sound\b|-{3,}\s*$)/i;
+
+const NOTEPAD_FILE = /^(?:captions?|post-?text|posts?)\.txt$/i;
+const NOTEPAD_NOTE = /^(?:\[(?:files?|upload|note)\b.*|note \(do not post\).*)$/i;
+const NOTEPAD_RULE = /^(?:={3,}|-{3,})$/;
+const PLATFORM_NAME = '(?:facebook|instagram|linkedin|tiktok|youtube(?: shorts?)?)';
+const NOTEPAD_HEADING = new RegExp(`^(?:-{3,}\\s*)?(${PLATFORM_NAME}(?:\\s*(?:,|&|\\+|/|and)\\s*${PLATFORM_NAME})*(?:\\s*\\([^)]*\\))?)\\s*:?(?:\\s*-{3,})?$`, 'i');
 
 interface DayCaptions { dir: string; date: string; title: string; edition: Edition; sections: Section[] }
 interface Section { heading: string; lines: string[] }
@@ -105,6 +114,54 @@ function youtubeText(lines: string[]): { title: string; description: string } {
   return { title, description: captionText(rest) };
 }
 
+// Reads a Notepad file into the same shape as captions.md. A posts.txt can hold two versions of the
+// day, each starting with "POST 1: ..." / "POST 2: WEBSITE VERSION" and its own date line.
+function readNotepad(text: string): Omit<DayCaptions, 'dir'>[] {
+  const days: Omit<DayCaptions, 'dir'>[] = [];
+  let edition: Edition = 'main';
+  let day: Omit<DayCaptions, 'dir'> | null = null;
+  let section: Section | null = null;
+  let skipNext = false; // the line after a bare "DOCUMENT TITLE:" is its value
+  let wantTitle = false; // the line after a bare "TITLE:" is the YouTube title
+
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (NOTEPAD_RULE.test(line) || NOTEPAD_NOTE.test(line)) continue;
+    if (/^POST \d+\s*:/.test(line)) {
+      edition = /website/i.test(line) ? 'site' : 'main';
+      day = section = null;
+      continue;
+    }
+    if (!day) {
+      const when = toDate(line);
+      if (when) days.push(day = { ...when, edition, sections: [] });
+      continue;
+    }
+    const heading = line.match(NOTEPAD_HEADING);
+    if (heading) {
+      day.sections.push(section = { heading: heading[1], lines: [] });
+      skipNext = wantTitle = false;
+      continue;
+    }
+    if (!section) continue;
+    if (skipNext || wantTitle) {
+      if (!line) continue;
+      if (wantTitle) section.lines.push('Title: ' + line);
+      skipNext = wantTitle = false;
+      continue;
+    }
+    const documentTitle = line.match(/^document title:\s*(.*)$/i);
+    if (documentTitle) { skipNext = !documentTitle[1]; continue; }
+    if (/^youtube/i.test(section.heading)) {
+      if (/^title:$/i.test(line)) { wantTitle = true; continue; }
+      section.lines.push(raw.replace(/^\s*description:\s*/i, ''));
+      continue;
+    }
+    section.lines.push(raw);
+  }
+  return days;
+}
+
 function findMedia(paths: string[], day: DayCaptions, platform: ImportPlatform) {
   const inDir = (dir: string, pattern: RegExp) =>
     paths.filter(p => dirOf(p) === dir && pattern.test(baseOf(p))).sort(byNumber);
@@ -138,11 +195,47 @@ export async function readPostFolder(
   const warnings: string[] = [];
   const days: DayCaptions[] = [];
   const captionFiles = paths.filter(p => /^(?:site-)?captions\.md$/i.test(baseOf(p))).sort(byNumber);
+  const notepadFiles = paths.filter(p => NOTEPAD_FILE.test(baseOf(p))).sort(byNumber);
+  const notepadDirs = new Set(notepadFiles.map(dirOf));
+  const replaced: DayCaptions[] = []; // .md days whose wording comes from Notepad instead
+  const dayFolderOf = (d: DayCaptions) => d.edition === 'site' ? dirOf(d.dir) : d.dir;
+  const addMarkdownDay = (d: DayCaptions) => { (notepadDirs.has(dayFolderOf(d)) ? replaced : days).push(d); };
   let allText = '';
-
-  for (const file of captionFiles) {
+  const load = async (file: string) => {
     const text = (await readText(file)).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
     allText += text + '\n';
+    return text;
+  };
+
+  for (const dir of notepadDirs) {
+    const folder = baseOf(dir);
+    const files = notepadFiles.filter(p => dirOf(p) === dir);
+    if (files.length > 1) {
+      warnings.push(`${folder}: there is more than one Notepad file (${files.map(baseOf).join(', ')}), so it was left out. Keep only one.`);
+      continue;
+    }
+    const name = `${folder}/${baseOf(files[0])}`;
+    const text = await load(files[0]);
+    if (/[\uFFFD\0]/.test(text)) {
+      warnings.push(`${name}: some characters could not be read, so it was left out. In Notepad use Save As and choose Encoding: UTF-8.`);
+      continue;
+    }
+    const read = readNotepad(text);
+    if (!read.some(d => d.sections.length)) {
+      warnings.push(`${name}: no date line (like "Monday 4 January 2027: Title") with platform headings below it was found, so it was left out.`);
+      continue;
+    }
+    for (const d of read) {
+      if (!folderMatchesDate(folder, d.date)) {
+        warnings.push(`${name}: the folder name and the date in the file (${d.date}) disagree, so it was left out.`);
+        continue;
+      }
+      days.push({ ...d, dir: d.edition === 'site' ? dir + '/images' : dir });
+    }
+  }
+
+  for (const file of captionFiles) {
+    const text = await load(file);
     const lines = text.split('\n');
     const h1 = (lines.find(l => l.startsWith('# ')) || '').slice(2).trim();
     const dir = dirOf(file);
@@ -155,7 +248,7 @@ export async function readPostFolder(
         warnings.push(`${dayFolder}: the folder name and the caption date (${single.date}) disagree, so it was left out.`);
         continue;
       }
-      days.push({ dir, ...single, edition, sections: splitSections(lines, 2) });
+      addMarkdownDay({ dir, ...single, edition, sections: splitSections(lines, 2) });
       continue;
     }
 
@@ -173,16 +266,25 @@ export async function readPostFolder(
         warnings.push(`${when.date} "${when.title}": ${folders.length ? 'more than one folder matches' : 'captions exist but there is no picture folder'}, so it was left out.`);
         continue;
       }
-      days.push({ dir: `${dir}/${folders[0]}`, ...when, edition: 'main', sections: splitSections(block.lines, 3) });
+      addMarkdownDay({ dir: `${dir}/${folders[0]}`, ...when, edition: 'main', sections: splitSections(block.lines, 3) });
     }
+  }
+
+  // A mistyped heading would silently join one platform's text to the one above it.
+  for (const old of replaced) {
+    const now = days.filter(d => dayFolderOf(d) === dayFolderOf(old));
+    if (!now.length) continue; // already explained above
+    const has = new Set(now.filter(d => d.edition === old.edition).flatMap(d => d.sections.flatMap(x => platformsFor(x.heading))));
+    const missing = [...new Set(old.sections.flatMap(x => platformsFor(x.heading)))].filter(p => !has.has(p));
+    if (missing.length) warnings.push(`${old.date}${old.edition === 'site' ? ' (website set)' : ''}: the Notepad file has no heading for ${missing.join(', ')}, so nothing was imported there. Check that the heading was not changed by accident.`);
   }
 
   const found = BRANDS
     .map(b => ({ b, count: (allText.match(b.tag) || []).length }))
     .filter(x => x.count > 0);
   if (found.length !== 1) {
-    warnings.unshift(!captionFiles.length
-      ? 'No captions.md files were found. Pick the month folder that holds the day folders.'
+    warnings.unshift(!captionFiles.length && !notepadFiles.length
+      ? 'No Notepad files or captions.md files were found. Pick the month folder that holds the day folders.'
       : found.length
         ? 'This folder mixes more than one brand. Pick one brand\'s month folder at a time.'
         : 'Could not tell which brand this is: no #Humenera, #TesseraLumen or #SAEMethod hashtag was found.');
