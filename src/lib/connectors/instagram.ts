@@ -1,6 +1,6 @@
 // Instagram connector using Meta Graph API
 import { applyAttribution } from './attribution';
-import { isHumeneraBrand } from '../brands';
+import { isHumeneraBrand, isTesseraBrand } from '../brands';
 
 // S.A.E Method's Instagram professional account. Only used when INSTAGRAM_BUSINESS_ACCOUNT_ID
 // is not set, so single-brand deployments keep working after the HOAWS split.
@@ -13,18 +13,24 @@ export async function postToInstagram(
 ): Promise<{ success: boolean; error?: string }> {
   // Brand routing is case/whitespace insensitive so 'HOAWS', 'hoaws' and 'Hoaws ' all resolve
   // to the HOAWS credentials instead of silently publishing to S.A.E Method.
+  // Tessera Lumen has its own account and never falls back to S.A.E Method's.
   const useHoawsCredentials = isHumeneraBrand(brand);
-  const envPrefix = useHoawsCredentials ? 'HOAWS_INSTAGRAM_' : 'INSTAGRAM_';
-  const tokenVar = useHoawsCredentials ? 'HOAWS_INSTAGRAM_ACCESS_TOKEN' : 'INSTAGRAM_ACCESS_TOKEN_SAE';
+  const useTesseraCredentials = isTesseraBrand(brand);
+  const envPrefix = useHoawsCredentials ? 'HOAWS_INSTAGRAM_' : useTesseraCredentials ? 'TESSERA_INSTAGRAM_' : 'INSTAGRAM_';
+  const tokenVar = useHoawsCredentials ? 'HOAWS_INSTAGRAM_ACCESS_TOKEN'
+    : useTesseraCredentials ? 'TESSERA_INSTAGRAM_ACCESS_TOKEN' : 'INSTAGRAM_ACCESS_TOKEN_SAE';
   const brandLabel = brand?.trim() || 'S.A.E Method';
   const accessToken = (useHoawsCredentials
     ? process.env.HOAWS_INSTAGRAM_ACCESS_TOKEN
+    : useTesseraCredentials ? process.env.TESSERA_INSTAGRAM_ACCESS_TOKEN
     : process.env.INSTAGRAM_ACCESS_TOKEN_SAE || process.env.INSTAGRAM_ACCESS_TOKEN)?.trim();
   const businessAccountId = (useHoawsCredentials
     ? process.env.HOAWS_INSTAGRAM_BUSINESS_ACCOUNT_ID
+    : useTesseraCredentials ? process.env.TESSERA_INSTAGRAM_BUSINESS_ACCOUNT_ID
     : process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID || SAE_ACCOUNT_ID)?.trim();
   const graphUserId = (useHoawsCredentials
     ? process.env.HOAWS_INSTAGRAM_GRAPH_USER_ID
+    : useTesseraCredentials ? process.env.TESSERA_INSTAGRAM_GRAPH_USER_ID
     : process.env.INSTAGRAM_GRAPH_USER_ID)?.trim();
 
   const mediaUrls = (Array.isArray(media) ? media : media ? [media] : []).filter(Boolean);

@@ -66,25 +66,38 @@ export default async function handler(req: Request) {
   // Which brand's variables this token belongs to. Pass ?brand=HOAWS so the result page names the
   // HOAWS_FACEBOOK_* keys instead of the S.A.E Method defaults.
   const isHoawsBrand = (url.searchParams.get('brand') || '').trim().toLowerCase() === 'hoaws';
-  const pageTokenVarName = isHoawsBrand ? 'HOAWS_FACEBOOK_PAGE_ACCESS_TOKEN' : 'FACEBOOK_PAGE_ACCESS_TOKEN';
   const brandSuffix = isHoawsBrand ? '&brand=HOAWS' : '';
   // Recorded Page ID for the brand named in ?brand=..., used only for the wording of help/error text.
   // (Both brands are resolved for real via KNOWN_BRANDS below.)
   //   HOAWS  = 430882193436029 ("HOAWS", type=PAGE token verified via debug_token)
   //   S.A.E  = 182681844923872 (default brand)
   const examplePageId = isHoawsBrand ? '430882193436029' : '182681844923872';
+  // Tessera Lumen's Page ID is not recorded in the code: it comes from Vercel, or from ?page_id= on
+  // the first visit, before it has been saved there.
+  const tesseraPageId = [explicitPageId, process.env.TESSERA_FACEBOOK_PAGE_ID]
+    .map(id => (id || '').trim())
+    .find(id => /^\d+$/.test(id) && !KNOWN_BRANDS.some(b => b.pageId === id));
+  const brands = [...KNOWN_BRANDS, ...(tesseraPageId ? [{
+    name: 'Tessera Lumen',
+    pageId: tesseraPageId,
+    pageIdVar: 'TESSERA_FACEBOOK_PAGE_ID',
+    pageTokenVar: 'TESSERA_FACEBOOK_PAGE_ACCESS_TOKEN',
+    userTokenVar: 'TESSERA_FACEBOOK_USER_ACCESS_TOKEN',
+  }] : [])];
 
   if (!userToken) {
     return new Response(`<html>
 <body style="font-family: monospace; background: #0a0a0a; color: #f5f5f5; padding: 2rem; max-width: 900px;">
   <h1 style="color: #7c3aed;">Facebook Page Token Generator</h1>
   <p>Paste your Facebook <strong>User</strong> Access Token below. <strong>One visit mints durable Page tokens for
-     BOTH brands (S.A.E Method and HOAWS) at once</strong>, so fixing one brand no longer breaks the other.</p>
+     every brand at once</strong>. When Facebook asks which Pages to allow, tick all of them.</p>
   <form method="get" action="/api/auth/facebook-token" style="margin:1rem 0;">
     <input type="password" name="user_token" placeholder="Paste User Access Token" autocomplete="off"
       style="width:100%; padding:0.6rem; background:#141414; color:#f5f5f5; border:1px solid #2a2a2a; border-radius:6px; font-family:monospace;" />
+    <input type="text" name="page_id" placeholder="Tessera Lumen Page ID (numbers only)" value="${escHtml(tesseraPageId || '')}" autocomplete="off"
+      style="width:100%; margin-top:0.5rem; padding:0.6rem; background:#141414; color:#f5f5f5; border:1px solid #2a2a2a; border-radius:6px; font-family:monospace;" />
     <button type="submit" style="margin-top:0.75rem; padding:0.6rem 1rem; background:#7c3aed; color:#fff; border:0; border-radius:6px; cursor:pointer;">
-      Generate Page Tokens for Both Brands
+      Generate Page Tokens
     </button>
   </form>
   <p style="color:#888;">Or call the endpoint directly:</p>
@@ -100,7 +113,7 @@ export default async function handler(req: Request) {
     <li>Click <strong>Generate Access Token</strong> and copy it (it is short-lived - this page exchanges it for a
         60-day token automatically)</li>
   </ol>
-  <p style="color:#888;">Optional <code>?page_id=...</code> resolves an additional Page beyond the two recorded brands.</p>
+  <p style="color:#888;"><code>page_id</code> is Tessera Lumen's Page. It is filled in for you once TESSERA_FACEBOOK_PAGE_ID is saved in Vercel.</p>
 </body>
 </html>`, { headers: { 'Content-Type': 'text/html' } });
   }
@@ -194,7 +207,7 @@ export default async function handler(req: Request) {
   // tokens for both brands even when /me/accounts comes back empty (New Pages Experience).
   const candidateIds = new Set<string>();
   for (const p of pages) candidateIds.add(p.id);
-  for (const b of KNOWN_BRANDS) candidateIds.add(b.pageId);
+  for (const b of brands) candidateIds.add(b.pageId);
   if (explicitPageId) candidateIds.add(explicitPageId);
   for (const gs of granularScopes) {
     if (gs.scope === 'pages_manage_posts' || gs.scope === 'pages_show_list') {
@@ -244,7 +257,7 @@ export default async function handler(req: Request) {
 
   // One card per brand: Page ID, the (non-expiring) Page token and the long-lived User token. Every
   // value is shown at once, so renewing one brand can never leave the other broken.
-  const blocks = KNOWN_BRANDS.map(b => {
+  const blocks = brands.map(b => {
     const pageToken = longLivedPageTokens.get(b.pageId);
     return `
   <div style="border:1px solid #2a2a2a; border-radius:8px; padding:1rem; margin:1rem 0;">
@@ -264,7 +277,7 @@ export default async function handler(req: Request) {
   }).join('');
 
   // Any additional Pages (?page_id or /me/accounts) beyond the two recorded brands.
-  const knownIds = new Set<string>(KNOWN_BRANDS.map(b => b.pageId));
+  const knownIds = new Set<string>(brands.map(b => b.pageId));
   const extraRows = [...longLivedPageTokens.entries()]
     .filter(([id]) => !knownIds.has(id))
     .map(([id, token]) => `
@@ -277,9 +290,9 @@ export default async function handler(req: Request) {
 
   return new Response(`<html>
 <body style="font-family: monospace; background: #0a0a0a; color: #f5f5f5; padding: 2rem;">
-  <h1 style="color: #7c3aed;">Facebook Page Access Tokens (both brands)</h1>
-  <p>Copy <strong>every</strong> value below into Vercel &gt; Settings &gt; Environment Variables (Production), then redeploy.</p>
-  <p style="color:#888;">Both brands were renewed in this single visit and derived from the User token you supplied (see each card for its lifetime) — the "renew HOAWS and SAE breaks" cycle ends here. The long-lived User token is stored too, so the Facebook connector can mint a fresh Page token by itself (Meta error 190 "…must be granted before impersonating a user's page").</p>
+  <h1 style="color: #7c3aed;">Facebook Page Access Tokens</h1>
+  <p>Copy the values for the brand you are setting up into Vercel &gt; Settings &gt; Environment Variables (Production), then redeploy.</p>
+  <p style="color:#888;">Tokens already saved for the other brands keep working, so they only need replacing if they have a problem. The long-lived User token is stored too, so the Facebook connector can mint a fresh Page token by itself (Meta error 190 "…must be granted before impersonating a user's page").</p>
 ${blocks}
 ${extraRows
   ? `<h2 style="color:#7c3aed;">Additional Pages</h2>
@@ -295,7 +308,7 @@ ${extraRows
   </details>
 
   <p style="color:#ef4444; margin-top:1.5rem;">Close this page after copying. Never share these tokens.</p>
-  <p style="color:#22c55e;">This page already exchanged the supplied User token for a 60-day long-lived one and derived the Page tokens from it, so they do not expire — no manual exchange step is needed. For the brand named in the URL that value belongs in <strong>${pageTokenVarName}</strong>.</p>
+  <p style="color:#22c55e;">This page already exchanged the supplied User token for a 60-day long-lived one and derived the Page tokens from it, so they do not expire — no manual exchange step is needed.</p>
   <p style="color:#888;">Verify a copied token's Type (must be <strong>Page</strong>), Expires (must be <strong>Never</strong>) and Scopes in the <a href="https://developers.facebook.com/tools/debug/accesstoken/" style="color:#7c3aed;">Access Token Debugger</a> or via <code>GET /debug_token?input_token=TOKEN&amp;access_token=APP_ID|APP_SECRET</code>.</p>
 </body>
 </html>`, { headers: { 'Content-Type': 'text/html' } });

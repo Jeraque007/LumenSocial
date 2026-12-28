@@ -803,6 +803,7 @@ export default async function handler(req: Request) {
           // Only brands that actually own a YouTube channel get a row. That is S.A.E Method and
           // HOAWS - Tessera Lumen has no channel yet, and a row for it would just fail on release.
           if (platform === 'youtube' && !brand.youtube) continue;
+          if (platform === 'linkedin' && brand.name === 'Tessera Lumen') continue; // no LinkedIn for this brand
           const rules = PLATFORM_RULES[platform];
           const content = trimCaption(caption, rules.charLimit);
           const imgs = images.slice(0, rules.maxImages);

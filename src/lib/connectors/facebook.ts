@@ -3,7 +3,7 @@
 // Obtain a Page Access Token via: /api/auth/facebook-token
 
 import { applyAttribution } from './attribution';
-import { isHumeneraBrand } from '../brands';
+import { isHumeneraBrand, isTesseraBrand } from '../brands';
 
 const FACEBOOK_IMAGE_LIMIT_BYTES = 10 * 1024 * 1024;
 const FACEBOOK_IMAGE_TYPES = new Set([
@@ -208,22 +208,27 @@ export async function postToFacebook(
 ): Promise<{ success: boolean; error?: string }> {
   // Brand routing is case/whitespace insensitive so 'HOAWS', 'hoaws' and 'Hoaws ' all resolve
   // to the HOAWS Page instead of silently publishing to the S.A.E Method Page.
+  // Tessera Lumen has its own Page and never falls back to S.A.E Method's.
   const useHoawsCredentials = isHumeneraBrand(brand);
+  const useTesseraCredentials = isTesseraBrand(brand);
   const brandLabel = brand?.trim() || 'S.A.E Method';
   const accessToken = (useHoawsCredentials
     ? process.env.HOAWS_FACEBOOK_PAGE_ACCESS_TOKEN
+    : useTesseraCredentials ? process.env.TESSERA_FACEBOOK_PAGE_ACCESS_TOKEN
     : process.env.FACEBOOK_PAGE_ACCESS_TOKEN)?.trim();
   const pageId = (useHoawsCredentials
     ? process.env.HOAWS_FACEBOOK_PAGE_ID
+    : useTesseraCredentials ? process.env.TESSERA_FACEBOOK_PAGE_ID
     : process.env.FACEBOOK_PAGE_ID)?.trim();
-  const tokenVar = useHoawsCredentials ? 'HOAWS_FACEBOOK_PAGE_ACCESS_TOKEN' : 'FACEBOOK_PAGE_ACCESS_TOKEN';
-  const pageIdVar = useHoawsCredentials ? 'HOAWS_FACEBOOK_PAGE_ID' : 'FACEBOOK_PAGE_ID';
+  const tokenVar = useHoawsCredentials ? 'HOAWS_FACEBOOK_PAGE_ACCESS_TOKEN' : useTesseraCredentials ? 'TESSERA_FACEBOOK_PAGE_ACCESS_TOKEN' : 'FACEBOOK_PAGE_ACCESS_TOKEN';
+  const pageIdVar = useHoawsCredentials ? 'HOAWS_FACEBOOK_PAGE_ID' : useTesseraCredentials ? 'TESSERA_FACEBOOK_PAGE_ID' : 'FACEBOOK_PAGE_ID';
   // Optional User token used to derive the Page token when the Page token variables accidentally hold
   // a User token (Meta error 190 "impersonating a user's page"). Static process.env access keeps these
   // variables visible to the Vercel Edge bundler.
-  const userTokenVar = useHoawsCredentials ? 'HOAWS_FACEBOOK_USER_ACCESS_TOKEN' : 'FACEBOOK_USER_ACCESS_TOKEN';
+  const userTokenVar = useHoawsCredentials ? 'HOAWS_FACEBOOK_USER_ACCESS_TOKEN' : useTesseraCredentials ? 'TESSERA_FACEBOOK_USER_ACCESS_TOKEN' : 'FACEBOOK_USER_ACCESS_TOKEN';
   const configuredUserToken = (useHoawsCredentials
     ? process.env.HOAWS_FACEBOOK_USER_ACCESS_TOKEN
+    : useTesseraCredentials ? process.env.TESSERA_FACEBOOK_USER_ACCESS_TOKEN
     : process.env.FACEBOOK_USER_ACCESS_TOKEN)?.trim();
   // The configured token is tried first (it may already be a Page token), then the explicit User token.
   const tokenCandidates = [accessToken, configuredUserToken].filter(

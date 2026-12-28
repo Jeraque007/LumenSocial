@@ -37,12 +37,12 @@ export interface FolderResult {
 // Hours are UTC; South Africa is UTC+2. Where each brand posts is decided in the connectors:
 //   S.A.E Method   its own Facebook, Instagram, YouTube and LinkedIn page
 //   Humenera.com   its own Facebook, Instagram, YouTube and LinkedIn page
-//   Tessera Lumen  S.A.E Method's Facebook and Instagram (on purpose), its own YouTube channel,
-//                  and Sylvana's personal LinkedIn profile
+//   Tessera Lumen  its own Facebook, Instagram and YouTube. No LinkedIn: those sections are skipped
+const ALL_PLATFORMS: ImportPlatform[] = ['facebook', 'instagram', 'linkedin', 'youtube'];
 const BRANDS = [
-  { key: 'humenera', name: 'Humenera.com', tag: /#humenera\b/gi, hours: { main: 16, site: 16 } },
-  { key: 'tessera', name: 'Tessera Lumen', tag: /#tesseralumen\b/gi, hours: { main: 13, site: 13 } },
-  { key: 'sae', name: 'S.A.E Method', tag: /#saemethod\b/gi, hours: { main: 8, site: 12 } },
+  { key: 'humenera', name: 'Humenera.com', tag: /#humenera\b/gi, platforms: ALL_PLATFORMS, hours: { main: 16, site: 16 } },
+  { key: 'tessera', name: 'Tessera Lumen', tag: /#tesseralumen\b/gi, platforms: ALL_PLATFORMS.filter(p => p !== 'linkedin'), hours: { main: 13, site: 13 } },
+  { key: 'sae', name: 'S.A.E Method', tag: /#saemethod\b/gi, platforms: ALL_PLATFORMS, hours: { main: 8, site: 12 } },
 ];
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
@@ -96,7 +96,7 @@ function folderMatchesDate(folder: string, date: string): boolean {
 
 function platformsFor(heading: string): ImportPlatform[] {
   const h = heading.toLowerCase();
-  return (['facebook', 'instagram', 'linkedin', 'youtube'] as ImportPlatform[]).filter(p => h.includes(p));
+  return ALL_PLATFORMS.filter(p => h.includes(p));
 }
 
 function captionText(lines: string[]): string {
@@ -270,15 +270,6 @@ export async function readPostFolder(
     }
   }
 
-  // A mistyped heading would silently join one platform's text to the one above it.
-  for (const old of replaced) {
-    const now = days.filter(d => dayFolderOf(d) === dayFolderOf(old));
-    if (!now.length) continue; // already explained above
-    const has = new Set(now.filter(d => d.edition === old.edition).flatMap(d => d.sections.flatMap(x => platformsFor(x.heading))));
-    const missing = [...new Set(old.sections.flatMap(x => platformsFor(x.heading)))].filter(p => !has.has(p));
-    if (missing.length) warnings.push(`${old.date}${old.edition === 'site' ? ' (website set)' : ''}: the Notepad file has no heading for ${missing.join(', ')}, so nothing was imported there. Check that the heading was not changed by accident.`);
-  }
-
   const found = BRANDS
     .map(b => ({ b, count: (allText.match(b.tag) || []).length }))
     .filter(x => x.count > 0);
@@ -292,6 +283,19 @@ export async function readPostFolder(
   }
   const brand = found[0].b;
 
+  // A mistyped heading would silently join one platform's text to the one above it.
+  for (const old of replaced) {
+    const now = days.filter(d => dayFolderOf(d) === dayFolderOf(old));
+    if (!now.length) continue; // already explained above
+    const has = new Set(now.filter(d => d.edition === old.edition).flatMap(d => d.sections.flatMap(x => platformsFor(x.heading))));
+    const missing = [...new Set(old.sections.flatMap(x => platformsFor(x.heading)))].filter(p => brand.platforms.includes(p) && !has.has(p));
+    if (missing.length) warnings.push(`${old.date}${old.edition === 'site' ? ' (website set)' : ''}: the Notepad file has no heading for ${missing.join(', ')}, so nothing was imported there. Check that the heading was not changed by accident.`);
+  }
+
+  if (brand.key === 'humenera' && days.some(d => d.sections.some(x => /tiktok/i.test(x.heading)))) {
+    warnings.push('TikTok: LumenSocial cannot post there yet, so upload the TikTok posts by hand.');
+  }
+
   const posts: FolderPost[] = [];
   const used = new Set<string>();
   for (const day of days) {
@@ -299,6 +303,7 @@ export async function readPostFolder(
     const sourceId = `folder:${brand.key}:${day.date}:${day.edition}`;
     for (const section of day.sections) {
       for (const platform of platformsFor(section.heading)) {
+        if (!brand.platforms.includes(platform)) continue;
         const { images, video } = findMedia(paths, day, platform);
         const where = `${label} ${platform}`;
         if (used.has(sourceId + platform)) { warnings.push(`${where}: written twice, only the first was used.`); continue; }

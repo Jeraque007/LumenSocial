@@ -3,9 +3,9 @@
 // Authorize at: https://lumensocial.vercel.app/api/auth/linkedin
 
 import { applyAttribution } from './attribution';
-import { HUMENERA_BRAND, isHumeneraBrand } from '../brands';
+import { HUMENERA_BRAND, isHumeneraBrand, isTesseraBrand } from '../brands';
 
-type LinkedInCredentialSet = 'default' | 'personal' | 'hoaws';
+type LinkedInCredentialSet = 'default' | 'hoaws';
 
 function getLinkedInCredentials(credentialSet: LinkedInCredentialSet) {
   if (credentialSet === 'hoaws') {
@@ -15,15 +15,6 @@ function getLinkedInCredentials(credentialSet: LinkedInCredentialSet) {
       clientId: process.env.LINKEDIN_CLIENT_ID_HOAWS || process.env.LINKEDIN_CLIENT_ID,
       clientSecret: process.env.LINKEDIN_PRIMARY_CLIENT_SECRET_HOAWS || process.env.LINKEDIN_PRIMARY_CLIENT_SECRET || process.env.LINKEDIN_CLIENT_SECRET,
       label: HUMENERA_BRAND,
-    };
-  }
-  if (credentialSet === 'personal') {
-    return {
-      accessToken: process.env.LINKEDIN_PERSONAL_ACCESS_TOKEN,
-      refreshToken: process.env.LINKEDIN_PERSONAL_REFRESH_TOKEN,
-      clientId: process.env.LINKEDIN_CLIENT_ID,
-      clientSecret: process.env.LINKEDIN_CLIENT_SECRET,
-      label: 'personal',
     };
   }
   return {
@@ -232,27 +223,22 @@ export async function postToLinkedin(
   brand?: string
 ): Promise<{ success: boolean; error?: string }> {
   // Brand routing is case/whitespace insensitive. HOAWS posts to its own LinkedIn Company Page;
-  // Tessera Lumen uses its personal-profile credentials, and every other brand uses the default
-  // organisation credentials.
-  const normalizedBrand = (brand || '').trim().toLowerCase();
-  const credentialSet: LinkedInCredentialSet =
-    isHumeneraBrand(brand)
-      ? 'hoaws'
-      : normalizedBrand === 'tessera lumen'
-        ? 'personal'
-        : 'default';
+  // every other brand uses the default organisation credentials. Tessera Lumen has no LinkedIn: it
+  // used to post to Sylvana's personal profile, and must not land on the S.A.E Method page instead.
+  if (isTesseraBrand(brand)) {
+    return { success: false, error: 'Tessera Lumen does not post to LinkedIn. Nothing was sent; this post can be deleted.' };
+  }
+  const credentialSet: LinkedInCredentialSet = isHumeneraBrand(brand) ? 'hoaws' : 'default';
   const authorUrn = credentialSet === 'hoaws'
     ? normalizeLinkedInOrganizationUrn(
         // Never fall back to LINKEDIN_AUTHOR_URN: that is the S.A.E Method page.
         process.env.HOAWS_LINKEDIN_AUTHOR_URN,
         'urn:li:organization:147080384'
       )
-    : credentialSet === 'personal'
-      ? (process.env.LINKEDIN_PERSONAL_AUTHOR_URN || 'urn:li:person:fIIDbdJEw4')
-      : normalizeLinkedInOrganizationUrn(
-          process.env.LINKEDIN_AUTHOR_URN,
-          'urn:li:organization:136814040'
-        );
+    : normalizeLinkedInOrganizationUrn(
+        process.env.LINKEDIN_AUTHOR_URN,
+        'urn:li:organization:136814040'
+      );
 
   let accessToken: string;
   try {

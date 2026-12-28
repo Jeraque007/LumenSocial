@@ -41,9 +41,10 @@ export default async function handler(req: Request) {
   // when validating the HOAWS Instagram account.
   const requestedBrand = (url.searchParams.get('brand') || brandFromBody || '').trim();
   const isHoawsBrand = requestedBrand.toLowerCase() === 'hoaws';
-  const envPrefix = isHoawsBrand ? 'HOAWS_INSTAGRAM_' : 'INSTAGRAM_';
-  const tokenVar = isHoawsBrand ? 'HOAWS_INSTAGRAM_ACCESS_TOKEN' : 'INSTAGRAM_ACCESS_TOKEN_SAE';
-  const brandName = isHoawsBrand ? 'Humenera.com' : 'S.A.E Method';
+  const isTessera = /^tessera( lumen)?$/i.test(requestedBrand);
+  const envPrefix = isHoawsBrand ? 'HOAWS_INSTAGRAM_' : isTessera ? 'TESSERA_INSTAGRAM_' : 'INSTAGRAM_';
+  const tokenVar = isHoawsBrand ? 'HOAWS_INSTAGRAM_ACCESS_TOKEN' : isTessera ? 'TESSERA_INSTAGRAM_ACCESS_TOKEN' : 'INSTAGRAM_ACCESS_TOKEN_SAE';
+  const brandName = isHoawsBrand ? 'Humenera.com' : isTessera ? 'Tessera Lumen' : 'S.A.E Method';
 
   // If no token, show the setup page
   if (!shortLivedToken) {
@@ -194,9 +195,10 @@ export default async function handler(req: Request) {
           <select id="brandInput" style="width:100%;padding:0.75rem;background:#0a0a0a;color:#f5f5f5;border:1px solid #2a2a2a;border-radius:6px;font-size:1rem;">
             <option value="S.A.E Method">S.A.E Method</option>
             <option value="HOAWS">Humenera.com</option>
+            <option value="TESSERA">Tessera Lumen</option>
           </select>
           <p>The IDs returned below are read from the token itself and use the matching
-          INSTAGRAM_* or HOAWS_INSTAGRAM_* variable names.</p>
+          INSTAGRAM_*, HOAWS_INSTAGRAM_* or TESSERA_INSTAGRAM_* variable names.</p>
         </div>
         <input type="password" id="tokenInput" placeholder="IGAA0g@WwtFbZ2AFK3UE35cKdfFa2bLUMdzFaBBeWUJ3IRFcFZAXcTgAXX3jYlnTbR3ME1UVjNhlm8LQvXb1Eybs9YIjZArb2N6lV1oZgAFKTRVZAcW0RmfZMbS0NQ4QxQZAX1ZAYUDF1b1R9ZA2BZAZ0h4aDvctTNsLXpaTpKk1lG4QzD2D" />
         <button type="submit">Exchange for Long-Lived Token</button>
@@ -360,7 +362,7 @@ export default async function handler(req: Request) {
           success: true,
           already_valid: true,
           token_type: 'instagram_graph_access_token',
-          message: 'This token already works with the Instagram Graph API. Use it directly as INSTAGRAM_ACCESS_TOKEN_SAE (or HOAWS_INSTAGRAM_ACCESS_TOKEN for Humenera.com) and refresh it with the Instagram refresh token flow when it approaches expiry.',
+          message: 'This token already works with the Instagram Graph API. Use it directly as ' + tokenVar + ' and refresh it with the Instagram refresh token flow when it approaches expiry.',
           brand: brandName,
           graph_user_id: currentAccountId,
           username: currentTokenData.username,

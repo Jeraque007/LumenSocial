@@ -40,6 +40,7 @@ function problemWith(p: IncomingPost, first: IncomingPost): string | null {
   if (!p || !SOURCE_ID.test(p.sourceId) || p.sourceId !== first.sourceId) return 'bad source';
   if (!BRANDS.has(p.brand) || p.brand !== first.brand) return 'unknown brand';
   if (!PLATFORMS.has(p.platform)) return 'unknown platform';
+  if (p.brand === 'Tessera Lumen' && p.platform === 'linkedin') return 'Tessera Lumen does not post to LinkedIn';
   if (typeof p.content !== 'string' || !p.content.trim()) return 'empty caption';
   if (!isStrings(p.images, 20) || !p.images.every(x => MEDIA_PATH.test(x))) return 'bad pictures';
   if (p.video !== null && !(typeof p.video === 'string' && MEDIA_PATH.test(p.video))) return 'bad video';
