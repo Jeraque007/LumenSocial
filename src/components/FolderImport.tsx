@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { readPostFolder } from '../lib/folderPosts';
-import type { Edition, FolderPost, FolderResult } from '../lib/folderPosts';
+import type { FolderPost, FolderResult } from '../lib/folderPosts';
 
 const NAMES: Record<string, string> = { linkedin: 'LinkedIn', facebook: 'Facebook', instagram: 'Instagram', youtube: 'YouTube' };
 
@@ -16,6 +16,17 @@ async function callImport(body: unknown) {
   return data;
 }
 
+// One working week at a time: the next import carries on after the last day brought in.
+const DAYS_KEY = 'lumen_import_days';
+function savedDays(): number {
+  try {
+    const n = parseInt(localStorage.getItem(DAYS_KEY) || '');
+    return n >= 1 && n <= 25 ? n : 5;
+  } catch { return 5; }
+}
+const shortDay = (date: string) =>
+  new Date(date + 'T12:00:00Z').toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
 async function storagePath(file: File): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
   const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
@@ -26,7 +37,8 @@ export function FolderImport({ onImported }: { onImported: () => void }) {
   const [files, setFiles] = useState<Map<string, File>>(new Map());
   const [result, setResult] = useState<FolderResult | null>(null);
   const [imported, setImported] = useState<Set<string>>(new Set());
-  const [edition, setEdition] = useState<Edition | 'both'>('main');
+  const [edition, setEdition] = useState<'main' | 'site' | 'both'>('main');
+  const [days, setDays] = useState(savedDays);
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState('');
 
@@ -50,16 +62,24 @@ export function FolderImport({ onImported }: { onImported: () => void }) {
     setBusy('');
   }
 
+  const hasSiteSet = !!result?.posts.some(p => p.edition === 'site');
   const groups = new Map<string, FolderPost[]>();
   for (const post of result?.posts || []) {
-    if (edition !== 'both' && post.edition !== edition) continue;
+    if (hasSiteSet && edition !== 'both' && post.edition !== edition) continue;
     groups.set(post.sourceId, [...(groups.get(post.sourceId) || []), post]);
   }
   const stateOf = (posts: FolderPost[]) =>
     imported.has(posts[0].sourceId) ? 'Already imported'
       : Date.parse(posts[0].scheduledAt) <= Date.now() ? 'Date has passed' : 'Ready';
-  const ready = [...groups.values()].filter(posts => stateOf(posts) === 'Ready');
-  const hasSiteSet = !!result?.posts.some(p => p.edition === 'site');
+  const waiting = [...groups.values()].filter(posts => stateOf(posts) === 'Ready');
+  const batch = [...new Set(waiting.map(posts => posts[0].date))].sort().slice(0, days);
+  const ready = waiting.filter(posts => batch.includes(posts[0].date));
+
+  function changeDays(value: string) {
+    const n = Math.min(25, Math.max(1, parseInt(value) || 1));
+    setDays(n);
+    try { localStorage.setItem(DAYS_KEY, String(n)); } catch { /* storage unavailable: applies to this visit only */ }
+  }
 
   async function handleImport() {
     let saved = 0;
@@ -118,7 +138,7 @@ export function FolderImport({ onImported }: { onImported: () => void }) {
           <input type="file" multiple disabled={!!busy} onChange={handlePick} style={{ display: 'none' }} {...{ webkitdirectory: '' }} />
         </label>
         <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>
-          Choose one brand's month folder. Each post keeps its own date and arrives as a draft. The words come from the Notepad file in each day's folder.
+          Choose one brand's month folder. It comes in one week (5 posting days) at a time, carrying on from the last day you imported. Each post keeps its own date and arrives as a draft. The words come from the Notepad files in each day's folder.
         </span>
       </div>
 
@@ -136,7 +156,7 @@ export function FolderImport({ onImported }: { onImported: () => void }) {
           {hasSiteSet && (
             <label style={{ display: 'block', margin: '0.5rem 0' }}>
               This folder has two sets of posts per day. Import{' '}
-              <select value={edition} onChange={e => setEdition(e.target.value as Edition | 'both')}
+              <select value={edition} onChange={e => setEdition(e.target.value as 'main' | 'site' | 'both')}
                 style={{ padding: '0.3rem', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)' }}>
                 <option value="main">the main set</option>
                 <option value="site">the website set</option>
@@ -146,6 +166,11 @@ export function FolderImport({ onImported }: { onImported: () => void }) {
           )}
           {groups.size > 0 && (
             <>
+              <label style={{ display: 'block', margin: '0.5rem 0' }}>
+                Days to import at a time:{' '}
+                <input type="number" min={1} max={25} value={days} onChange={e => changeDays(e.target.value)}
+                  style={{ width: '4rem', padding: '0.3rem', borderRadius: '6px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)' }} />
+              </label>
               <div style={{ maxHeight: '18rem', overflow: 'auto', margin: '0.5rem 0' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem', textAlign: 'left' }}>
                   <thead><tr><th>Goes out</th><th>Post</th><th>Platforms</th><th>Status</th></tr></thead>
@@ -157,14 +182,16 @@ export function FolderImport({ onImported }: { onImported: () => void }) {
                         </td>
                         <td>{posts[0].title}</td>
                         <td>{posts.map(p => NAMES[p.platform]).join(', ')}</td>
-                        <td>{stateOf(posts)}</td>
+                        <td>{stateOf(posts) !== 'Ready' ? stateOf(posts) : batch.includes(posts[0].date) ? 'In this import' : 'Later import'}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
               <button className="btn btn-primary" onClick={handleImport} disabled={!ready.length}>
-                {ready.length ? `Import ${ready.length} posts as drafts` : 'Nothing new to import'}
+                {batch.length
+                  ? `Import ${batch.length} ${batch.length === 1 ? 'day' : 'days'} as drafts: ${shortDay(batch[0])}${batch.length > 1 ? ' to ' + shortDay(batch[batch.length - 1]) : ''}`
+                  : 'Nothing new to import'}
               </button>
             </>
           )}
