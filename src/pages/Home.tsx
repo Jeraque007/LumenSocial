@@ -5,7 +5,7 @@ export function Home() {
     <main style={{ maxWidth: '760px', margin: '0 auto', padding: '3rem 1.5rem 5rem', lineHeight: 1.6 }}>
       <header style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', marginBottom: '3.5rem' }}>
         <img
-          src="/images/LumenSociallogo.jpg"
+          src="/images/HumeneraSociallogo.jpg"
           alt="HumeneraSocial logo"
           style={{ width: '64px', height: '64px', objectFit: 'cover', borderRadius: '12px' }}
         />
