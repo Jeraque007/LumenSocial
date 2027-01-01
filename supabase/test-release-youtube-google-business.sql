@@ -14,7 +14,7 @@ INSERT INTO scheduled_posts (
   brand,
   pillar
 ) VALUES (
-  '{"title":"LumenSocial YouTube Test","description":"TEST POST - YouTube release verification. Please delete this video after testing."}',
+  '{"title":"HumeneraSocial YouTube Test","description":"TEST POST - YouTube release verification. Please delete this video after testing."}',
   NULL,
   'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
   'youtube',

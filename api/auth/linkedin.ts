@@ -1,5 +1,5 @@
 ﻿// Starts the LinkedIn OAuth flow
-// Visit this URL to begin authorization: https://lumensocial.vercel.app/api/auth/linkedin
+// Visit this URL to begin authorization: https://humenera.social.sae963.com/api/auth/linkedin
 
 export default async function handler(_req: Request) {
   const url = new URL(_req.url);
@@ -8,7 +8,8 @@ export default async function handler(_req: Request) {
     ? (process.env.LINKEDIN_CLIENT_ID_HOAWS || process.env.LINKEDIN_CLIENT_ID)
     : process.env.LINKEDIN_CLIENT_ID;
   if (!clientId) return new Response('LINKEDIN_CLIENT_ID is not configured', { status: 500 });
-  const redirectUri = 'https://lumensocial.vercel.app/api/auth/linkedin-callback';
+  // Same address the visit came in on. Each address used must be registered with the provider.
+  const redirectUri = url.origin + '/api/auth/linkedin-callback';
 
   // Requested OAuth 2.0 scopes for LinkedIn consent.
   const scopes = [

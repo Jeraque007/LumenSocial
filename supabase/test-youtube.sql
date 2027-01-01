@@ -12,7 +12,7 @@
 -- 4. Delete the test video from the YouTube channel.
 --
 -- Requires YOUTUBE_ACCESS_TOKEN, YOUTUBE_REFRESH_TOKEN, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
--- (one visit to https://lumensocial.vercel.app/api/auth/google), YouTube Data API v3 enabled in
+-- (one visit to https://humenera.social.sae963.com/api/auth/google), YouTube Data API v3 enabled in
 -- Google Cloud, and a production deploy that includes commit 86396b5.
 --
 -- IF IT FAILS
@@ -38,7 +38,7 @@ INSERT INTO scheduled_posts (
   brand,
   pillar
 ) VALUES (
-  'LumenSocial YouTube connectivity test - safe to delete after checking. #LumenSocial',
+  'HumeneraSocial YouTube connectivity test - safe to delete after checking. #HumeneraSocial',
   NULL,
   'https://mdn.github.io/shared-assets/videos/flower.mp4',
   'youtube',

@@ -2,8 +2,8 @@
 // Requires FACEBOOK_PAGE_ACCESS_TOKEN and FACEBOOK_PAGE_ID in environment variables.
 // Obtain a Page Access Token via: /api/auth/facebook-token
 
-import { applyAttribution } from './attribution';
-import { isHumeneraBrand, isTesseraBrand } from '../brands';
+import { applyAttribution } from './attribution.js';
+import { isHumeneraBrand, isTesseraBrand } from '../brands.js';
 
 const FACEBOOK_IMAGE_LIMIT_BYTES = 10 * 1024 * 1024;
 const FACEBOOK_IMAGE_TYPES = new Set([
@@ -79,6 +79,8 @@ async function validateFacebookMediaUrl(mediaUrl: string): Promise<string | null
 function isPageTokenRequiredError(body: string): boolean {
   return (
     /impersonating a user's page/i.test(body) ||
+    // What /photos answers to a User token when uploading the pictures of a multi-picture post.
+    /must be posted to a page as the page itself/i.test(body) ||
     (/"code"\s*:\s*190/.test(body) && /pages_(read_engagement|show_list|manage_posts)/.test(body))
   );
 }
@@ -333,6 +335,8 @@ export async function postToFacebook(
           : null;
 
         if (pageToken && pageToken !== pageCredentials.tokens[0]) {
+          // Use it for the remaining pictures and the post itself too.
+          pageCredentials.tokens = [pageToken, ...pageCredentials.tokens];
           uploadResponse = await fetch(`https://graph.facebook.com/v25.0/${pageId}/photos`, {
             method: 'POST',
             body: new URLSearchParams({
@@ -387,8 +391,9 @@ export async function postToFacebook(
     (token) =>
       fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...body, access_token: token }),
+        // Sent as a form, not JSON: attached_media[0] is form notation, and as a JSON key Facebook
+        // ignores it and publishes the text without its pictures.
+        body: new URLSearchParams({ ...body, access_token: token }),
       }),
     pageCredentials
   );

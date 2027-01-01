@@ -1,9 +1,9 @@
 ﻿// LinkedIn connector using Community Management API (Posts API)
 // Auto-refreshes the brand-specific access token when expired.
-// Authorize at: https://lumensocial.vercel.app/api/auth/linkedin
+// Authorize at: https://humenera.social.sae963.com/api/auth/linkedin
 
-import { applyAttribution } from './attribution';
-import { HUMENERA_BRAND, isHumeneraBrand, isTesseraBrand } from '../brands';
+import { applyAttribution } from './attribution.js';
+import { HUMENERA_BRAND, isHumeneraBrand, isTesseraBrand } from '../brands.js';
 
 type LinkedInCredentialSet = 'default' | 'hoaws';
 
@@ -56,7 +56,7 @@ async function getValidLinkedInToken(credentialSet: LinkedInCredentialSet): Prom
   if (!refreshToken) {
     throw new Error(
       `${credentials.label} LinkedIn access token is expired and no refresh token is configured. ` +
-      'Re-authorize at https://lumensocial.vercel.app/api/auth/linkedin'
+      'Re-authorize at https://humenera.social.sae963.com/api/auth/linkedin'
     );
   }
 

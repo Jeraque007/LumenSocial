@@ -1,6 +1,6 @@
 // Instagram connector using Meta Graph API
-import { applyAttribution } from './attribution';
-import { isHumeneraBrand, isTesseraBrand } from '../brands';
+import { applyAttribution } from './attribution.js';
+import { isHumeneraBrand, isTesseraBrand } from '../brands.js';
 
 // S.A.E Method's Instagram professional account. Only used when INSTAGRAM_BUSINESS_ACCOUNT_ID
 // is not set, so single-brand deployments keep working after the HOAWS split.

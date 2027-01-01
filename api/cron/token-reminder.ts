@@ -175,7 +175,7 @@ async function sendEmail(subject: string, text: string): Promise<string> {
     host: env('SMTP_HOST') || 'smtp.purelymail.com', port, secure: port === 465,
     auth: { user: env('SMTP_USER'), pass: env('SMTP_PASSWORD') },
     connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
-  }).sendMail({ from: { name: 'LumenSocial', address: env('SMTP_USER') }, to, subject, text });
+  }).sendMail({ from: { name: 'HumeneraSocial', address: env('SMTP_USER') }, to, subject, text });
   return to;
 }
 
@@ -198,8 +198,8 @@ export async function GET(req: Request) {
   if (!attention.length) return json({ success: true, sent: false, logins });
   const broken = attention.filter(l => l.state === 'broken').length;
   const subject = broken
-    ? `LumenSocial: ${broken} login${broken > 1 ? 's have' : ' has'} stopped working`
-    : `LumenSocial: ${attention.length} login${attention.length > 1 ? 's expire' : ' expires'} soon`;
+    ? `HumeneraSocial: ${broken} login${broken > 1 ? 's have' : ' has'} stopped working`
+    : `HumeneraSocial: ${attention.length} login${attention.length > 1 ? 's expire' : ' expires'} soon`;
   const text = 'Posts to these accounts will fail until the login is renewed:\n\n' +
     attention.map(l => `${l.name}\n  ${l.detail}\n  Setting to replace in Vercel: ${l.setting}`).join('\n\n') +
     '\n\nAfter replacing a setting, the site must be published again.\nThis email repeats every day until everything works.\n';
@@ -215,7 +215,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   if (callerOf(req) !== 'admin') return json({ error: 'Unauthorized' }, 401);
   try {
-    return json({ success: true, to: await sendEmail('LumenSocial test email', 'Login warnings from LumenSocial will arrive at this address.\n') });
+    return json({ success: true, to: await sendEmail('HumeneraSocial test email', 'Login warnings from HumeneraSocial will arrive at this address.\n') });
   } catch (err) {
     return json({ error: err instanceof Error ? err.message : String(err) }, 500);
   }

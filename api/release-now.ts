@@ -3,7 +3,11 @@
 // Publishes a single pending post immediately, bypassing its scheduled time.
 
 import { createClient } from '@supabase/supabase-js';
-import { parseMediaUrls } from '../src/lib/connectors/media';
+import { parseMediaUrls } from '../src/lib/connectors/media.js';
+import { postToLinkedin } from '../src/lib/connectors/linkedin.js';
+import { postToFacebook } from '../src/lib/connectors/facebook.js';
+import { postToInstagram } from '../src/lib/connectors/instagram.js';
+import { postToYoutube } from '../src/lib/connectors/youtube.js';
 
 const supabase = createClient(
   process.env.VITE_SUPABASE_URL!,
@@ -14,21 +18,17 @@ type Platform = 'linkedin' | 'facebook' | 'instagram' | 'youtube';
 
 async function postToPlatform(platform: Platform, content: string, mediaUrl?: string | string[], brand?: string) {
   switch (platform) {
-    case 'linkedin': { const { postToLinkedin } = await import('../src/lib/connectors/linkedin'); return postToLinkedin(content, mediaUrl, brand); }
-    case 'facebook': { const { postToFacebook } = await import('../src/lib/connectors/facebook'); return postToFacebook(content, mediaUrl, brand); }
-    case 'instagram': { const { postToInstagram } = await import('../src/lib/connectors/instagram'); return postToInstagram(content, mediaUrl, brand); }
+    case 'linkedin': { return postToLinkedin(content, mediaUrl, brand); }
+    case 'facebook': { return postToFacebook(content, mediaUrl, brand); }
+    case 'instagram': { return postToInstagram(content, mediaUrl, brand); }
     // YouTube routes by brand: 'HOAWS' -> HOAWS_YOUTUBE_* (@HOAWS-963), otherwise YOUTUBE_*
     // (@sylvana_sae). One Google account, one channel per grant - the connector verifies it.
-    case 'youtube': { const { postToYoutube } = await import('../src/lib/connectors/youtube'); return postToYoutube(content, Array.isArray(mediaUrl) ? mediaUrl[0] : mediaUrl, brand); }
+    case 'youtube': { return postToYoutube(content, Array.isArray(mediaUrl) ? mediaUrl[0] : mediaUrl, brand); }
     default: return { success: false, error: 'Unsupported platform: ' + platform };
   }
 }
 
-export default async function handler(req: Request) {
-  if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers: { 'Content-Type': 'application/json' } });
-  }
-
+export async function POST(req: Request) {
   // Auth check — same password used elsewhere in the app
   const authHeader = req.headers.get('authorization');
   const adminPw = process.env.ADMIN_PASSWORD;
@@ -104,7 +104,7 @@ export default async function handler(req: Request) {
     if (updateError) {
       return new Response(JSON.stringify({
         success: false,
-        error: 'The platform confirmed publication, but LumenSocial could not save that result. Do not retry; verify the destination account. Database error: ' + updateError.message,
+        error: 'The platform confirmed publication, but HumeneraSocial could not save that result. Do not retry; verify the destination account. Database error: ' + updateError.message,
       }), { status: 500, headers: { 'Content-Type': 'application/json' } });
     }
     return new Response(JSON.stringify({ success: true, platform: post.platform }), { headers: { 'Content-Type': 'application/json' } });
@@ -120,4 +120,7 @@ export default async function handler(req: Request) {
   }
 }
 
-export const config = { runtime: 'edge', maxDuration: 300 };
+// Runs on Node, not edge: Vercel cuts an edge function off after 25 seconds whatever maxDuration says,
+// which killed multi-picture posts halfway (1 January 2027). Node needs '.js' on every local import,
+// here and in the connectors, and a named method export to receive a web Request.
+export const config = { maxDuration: 300 };

@@ -13,7 +13,8 @@ export default async function handler(req: Request) {
   const requested = (url.searchParams.get('brand') || '').trim().toUpperCase();
   const brand = requested === 'HOAWS' || requested === 'TESSERA' ? requested : 'SAE';
   const clientId = process.env.GOOGLE_CLIENT_ID!;
-  const redirectUri = 'https://lumensocial.vercel.app/api/auth/callback';
+  // Same address the visit came in on. Each address used must be registered with the provider.
+  const redirectUri = url.origin + '/api/auth/callback';
 
   // The HOAWS channel lives on a Brand Account, and Google answers a brand-account consent that
   // includes business.manage with "Service unavailable - You tried to access a service that isn't

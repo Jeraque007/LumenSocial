@@ -49,7 +49,7 @@ export default async function handler(req: Request) {
       code,
       client_id: process.env.GOOGLE_CLIENT_ID!,
       client_secret: process.env.GOOGLE_CLIENT_SECRET!,
-      redirect_uri: 'https://lumensocial.vercel.app/api/auth/callback',
+      redirect_uri: new URL(req.url).origin + '/api/auth/callback',
       grant_type: 'authorization_code',
     }),
   });

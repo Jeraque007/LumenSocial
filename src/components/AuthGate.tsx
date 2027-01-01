@@ -35,7 +35,7 @@ export function AuthGate({ children }: { children?: React.ReactNode }) {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg)' }}>
       <div className="card" style={{ width: '100%', maxWidth: '360px' }}>
-        <h2 style={{ marginBottom: '1rem', textAlign: 'center' }}>LumenSocial</h2>
+        <h2 style={{ marginBottom: '1rem', textAlign: 'center' }}>HumeneraSocial</h2>
         <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', textAlign: 'center', marginBottom: '1.5rem' }}>Enter your admin password to continue</p>
         <form onSubmit={handleLogin}>
           <div className="form-group">

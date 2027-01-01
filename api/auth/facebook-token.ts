@@ -12,10 +12,10 @@
 //
 // How to use:
 //   1. Go to https://developers.facebook.com/tools/explorer/
-//   2. Select the LumenSocial app, set User or Page = your account
+//   2. Select the Humenera Social app, set User or Page = your account
 //   3. Add permissions: pages_manage_posts, pages_read_engagement, pages_show_list, business_management
 //   4. Click "Generate Access Token" and copy the (short-lived) token shown
-//   5. Visit: https://lumensocial.vercel.app/api/auth/facebook-token?user_token=YOUR_TOKEN
+//   5. Visit: https://humenera.social.sae963.com/api/auth/facebook-token?user_token=YOUR_TOKEN
 //      (the help page also exposes a paste form)
 //   6. Copy ALL the values shown - both brands at once - into Vercel and redeploy.
 //
@@ -44,7 +44,7 @@ const KNOWN_BRANDS = [
   },
 ] as const;
 
-// LumenSocial Meta app id, used as the fb_exchange_token client_id when FACEBOOK_APP_ID is not
+// Humenera Social Meta app id, used as the fb_exchange_token client_id when FACEBOOK_APP_ID is not
 // configured. App ids are public (they appear in every Graph call), so this is not a secret.
 const DEFAULT_APP_ID = '1358945715605007';
 
@@ -107,7 +107,7 @@ export default async function handler(req: Request) {
   <h3>How to get a User Access Token:</h3>
   <ol>
     <li>Go to <a href="https://developers.facebook.com/tools/explorer/" style="color:#7c3aed;">Graph API Explorer</a></li>
-    <li>Select <strong>LumenSocial</strong> app</li>
+    <li>Select <strong>Humenera Social</strong> app</li>
     <li>Set User or Page to your personal account</li>
     <li>Add permissions: pages_manage_posts, pages_read_engagement, pages_show_list, business_management</li>
     <li>Click <strong>Generate Access Token</strong> and copy it (it is short-lived - this page exchanges it for a

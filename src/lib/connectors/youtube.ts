@@ -15,8 +15,8 @@
 // refuses to publish on a mismatch, so a swapped or stale env var can never post HOAWS content to
 // the S.A.E channel or vice versa.
 
-import { applyAttribution } from './attribution';
-import { HUMENERA_BRAND, isHumeneraBrand, isTesseraBrand } from '../brands';
+import { applyAttribution } from './attribution.js';
+import { HUMENERA_BRAND, isHumeneraBrand, isTesseraBrand } from '../brands.js';
 
 // Known channel IDs for the two channels. Override per brand with YOUTUBE_CHANNEL_ID /
 // HOAWS_YOUTUBE_CHANNEL_ID if a channel ID ever changes.
@@ -53,7 +53,7 @@ function resolveYouTubeCredentials(brand?: string): YouTubeCredentials {
       accessVar: 'HOAWS_YOUTUBE_ACCESS_TOKEN',
       refreshVar: 'HOAWS_YOUTUBE_REFRESH_TOKEN',
       channelVar: 'HOAWS_YOUTUBE_CHANNEL_ID',
-      authUrl: 'https://lumensocial.vercel.app/api/auth/google?brand=HOAWS',
+      authUrl: 'https://humenera.social.sae963.com/api/auth/google?brand=HOAWS',
       brandLabel: HUMENERA_BRAND,
     };
   }
@@ -66,7 +66,7 @@ function resolveYouTubeCredentials(brand?: string): YouTubeCredentials {
       accessVar: 'TESSERA_YOUTUBE_ACCESS_TOKEN',
       refreshVar: 'TESSERA_YOUTUBE_REFRESH_TOKEN',
       channelVar: 'TESSERA_YOUTUBE_CHANNEL_ID',
-      authUrl: 'https://lumensocial.vercel.app/api/auth/google?brand=TESSERA',
+      authUrl: 'https://humenera.social.sae963.com/api/auth/google?brand=TESSERA',
       brandLabel: 'Tessera Lumen',
     };
   }
@@ -77,7 +77,7 @@ function resolveYouTubeCredentials(brand?: string): YouTubeCredentials {
     accessVar: 'YOUTUBE_ACCESS_TOKEN',
     refreshVar: 'YOUTUBE_REFRESH_TOKEN',
     channelVar: 'YOUTUBE_CHANNEL_ID',
-    authUrl: 'https://lumensocial.vercel.app/api/auth/google',
+    authUrl: 'https://humenera.social.sae963.com/api/auth/google',
     brandLabel: 'S.A.E Method',
   };
 }

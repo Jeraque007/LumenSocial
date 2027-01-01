@@ -4,7 +4,7 @@
       <h1 style={{ marginBottom: '0.5rem' }}>Terms of Service</h1>
       <p style={{ color: 'var(--text-muted)', marginBottom: '2rem' }}>Last updated: 2 August 2026</p>
 
-      <p>These Terms of Service ("Terms") govern your access to and use of LumenSocial and all related services operated under sae963.com (collectively, "the Services"), owned and operated by S.A.E&trade; / Sylvana Ellis ("we", "us", "our"). By accessing or using the Services you agree to be bound by these Terms.</p>
+      <p>These Terms of Service ("Terms") govern your access to and use of HumeneraSocial and all related services operated under sae963.com (collectively, "the Services"), owned and operated by S.A.E&trade; / Sylvana Ellis ("we", "us", "our"). By accessing or using the Services you agree to be bound by these Terms.</p>
 
       <h2 style={{ marginTop: '2rem' }}>1. Acceptable Use</h2>
       <p>You may use the Services only for lawful purposes and in accordance with these Terms. You agree not to:</p>

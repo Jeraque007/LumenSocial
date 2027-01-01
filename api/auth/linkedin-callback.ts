@@ -31,7 +31,7 @@ export default async function handler(req: Request) {
     body: new URLSearchParams({
       grant_type: 'authorization_code',
       code,
-      redirect_uri: 'https://lumensocial.vercel.app/api/auth/linkedin-callback',
+      redirect_uri: new URL(req.url).origin + '/api/auth/linkedin-callback',
       client_id: isHoaws
         ? (process.env.LINKEDIN_CLIENT_ID_HOAWS || process.env.LINKEDIN_CLIENT_ID!)
         : process.env.LINKEDIN_CLIENT_ID!,

@@ -57,7 +57,7 @@ export function Layout() {
   return (
     <>
       <nav>
-        <div className="nav-brand">LumenSocial</div>
+        <div className="nav-brand">HumeneraSocial</div>
         <div className="nav-links">
           <NavLink to="/app" className={({ isActive }) => isActive ? 'active' : ''} end>
             Autopilot

@@ -52,7 +52,7 @@
 --   SELECT vault.create_secret(
 --     'your_vercel_cron_secret',
 --     'cron_secret',
---     'CRON_SECRET for LumenSocial /api/cron/post-scheduler'
+--     'CRON_SECRET for HumeneraSocial /api/cron/post-scheduler'
 --   );
 --
 -- If it ALREADY exists, create_secret fails with:
@@ -71,7 +71,7 @@
 --     IF EXISTS (SELECT 1 FROM vault.secrets WHERE name = 'cron_secret') THEN
 --       PERFORM vault.update_secret((SELECT id FROM vault.secrets WHERE name = 'cron_secret'), new_secret);
 --     ELSE
---       PERFORM vault.create_secret(new_secret, 'cron_secret', 'CRON_SECRET for LumenSocial /api/cron/post-scheduler');
+--       PERFORM vault.create_secret(new_secret, 'cron_secret', 'CRON_SECRET for HumeneraSocial /api/cron/post-scheduler');
 --     END IF;
 --   END $$;
 --
@@ -81,7 +81,7 @@
 -- ---------------------------------------------------------------------------
 -- STEP 3: run the schedule statement at the bottom of this file.
 -- ---------------------------------------------------------------------------
--- Adjust the URL if your production domain is not https://lumensocial.vercel.app
+-- Adjust the URL if your production domain is not https://humenera.social.sae963.com
 --
 -- To verify:  SELECT jobid, jobname, schedule, active FROM cron.job;
 --             SELECT status_code, content, created
@@ -119,7 +119,7 @@ SELECT cron.schedule(
   '*/5 * * * *',                    -- every 5 minutes, UTC
   $$
   SELECT net.http_post(
-    url     := 'https://lumensocial.vercel.app/api/cron/post-scheduler',
+    url     := 'https://humenera.social.sae963.com/api/cron/post-scheduler',
     headers := jsonb_build_object(
                  'Authorization', 'Bearer ' || (SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = 'cron_secret'),
                  'Content-Type', 'application/json'

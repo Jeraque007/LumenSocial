@@ -231,7 +231,7 @@ async function fetchWithTimeout(url: string, headers: Record<string, string>, ms
 // 60 importable posts a week old. The configured ids (9a1b5ac9-... and 1ad527e6-...) still answer
 // /businesses/{id}/posts - they just answer with a single bulk batch created 2026-07-26 and
 // nothing since. The live workspaces sit under DIFFERENT ids under the SAME API key. From inside
-// LumenSocial that is indistinguishable from "the account has no new material", which is exactly
+// HumeneraSocial that is indistinguishable from "the account has no new material", which is exactly
 // what these two brands reported for weeks.
 //
 // So never trust an id just because it was configured. Read it first; only if it holds nothing we

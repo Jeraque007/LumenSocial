@@ -12,7 +12,7 @@
 -- Page tokens no longer expire. The dates are intentionally aligned so a single renewal trip
 -- satisfies both reminders.
 --
--- How it works (existing LumenSocial reminder pattern - no other change needed):
+-- How it works (existing HumeneraSocial reminder pattern - no other change needed):
 --   1. This file stores the reminder in app_settings under the key
 --      'token_reminder_facebook_sae'.
 --   2. The Vercel cron /api/cron/token-reminder runs daily at 08:00 UTC
@@ -124,7 +124,7 @@ WHERE key = 'token_reminder_facebook_sae';
 --
 -- CREATE EXTENSION IF NOT EXISTS pg_cron;
 -- CREATE EXTENSION IF NOT EXISTS pg_net;
--- SELECT vault.create_secret('re_your_resend_api_key', 'resend_api_key', 'Resend key for LumenSocial reminders');
+-- SELECT vault.create_secret('re_your_resend_api_key', 'resend_api_key', 'Resend key for HumeneraSocial reminders');
 --
 -- SELECT cron.schedule(
 --   'sae-facebook-token-reminder',
@@ -137,9 +137,9 @@ WHERE key = 'token_reminder_facebook_sae';
 --                  'Content-Type', 'application/json'
 --                ),
 --     body    := jsonb_build_object(
---                  'from',    'LumenSocial <reminders@your-verified-domain>',
+--                  'from',    'HumeneraSocial <reminders@your-verified-domain>',
 --                  'to',      jsonb_build_array('privacy@sae963.com'),
---                  'subject', 'LumenSocial reminder: renew S.A.E Method Facebook Page access token',
+--                  'subject', 'HumeneraSocial reminder: renew S.A.E Method Facebook Page access token',
 --                  'text',    'The S.A.E Method Facebook Page access token expires on 2026-11-25. Generate fresh Page tokens for BOTH brands via /api/auth/facebook-token and update FACEBOOK_PAGE_ACCESS_TOKEN (and HOAWS_FACEBOOK_PAGE_ACCESS_TOKEN) in Vercel.'
 --                )
 --   );

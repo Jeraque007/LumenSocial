@@ -4,7 +4,7 @@
       <h1 style={{ marginBottom: '0.5rem' }}>Privacy Policy</h1>
       <p style={{ color: 'var(--text-muted)', marginBottom: '2rem' }}>Last updated: 2 August 2026</p>
 
-      <p>This Privacy Policy applies to LumenSocial, Tessera Lumen, and all services operated under sae963.com (collectively, "the Services"), owned and operated by S.A.E&trade; / Sylvana Ellis.</p>
+      <p>This Privacy Policy applies to HumeneraSocial, Tessera Lumen, and all services operated under sae963.com (collectively, "the Services"), owned and operated by S.A.E&trade; / Sylvana Ellis.</p>
 
       {/* Supported Platforms */}
       <div style={{ margin: '2rem 0', padding: '1.5rem', background: 'var(--surface)', borderRadius: '12px', border: '1px solid var(--border)' }}>
@@ -29,7 +29,7 @@
       </div>
 
       <p style={{ marginBottom: '2rem' }}>
-        By using LumenSocial you also agree to our{' '}
+        By using HumeneraSocial you also agree to our{' '}
         <a href="/terms" style={{ color: 'var(--accent)' }}>Terms of Service</a>.
       </p>
 
@@ -62,61 +62,61 @@
       </ul>
 
       <h2 style={{ marginTop: '2rem' }}>3A. YouTube Data API Services</h2>
-      <p>LumenSocial uses YouTube Data API Services to upload videos, update video metadata, and manage YouTube content on behalf of authorized accounts.</p>
-      <p>When you authorize LumenSocial with your Google Account, we may access information necessary to perform these functions, including:</p>
+      <p>HumeneraSocial uses YouTube Data API Services to upload videos, update video metadata, and manage YouTube content on behalf of authorized accounts.</p>
+      <p>When you authorize HumeneraSocial with your Google Account, we may access information necessary to perform these functions, including:</p>
       <ul>
         <li>YouTube channel information</li>
         <li>Video upload permissions</li>
         <li>Video metadata (titles, descriptions, category)</li>
         <li>Public channel information required for publishing</li>
       </ul>
-      <p>LumenSocial only accesses data required to provide the requested functionality and does not access or use YouTube data for any unrelated purposes.</p>
-      <p>LumenSocial's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" style={{ color: 'var(--accent)' }}>Google API Services User Data Policy</a>, including the Limited Use requirements where applicable.</p>
+      <p>HumeneraSocial only accesses data required to provide the requested functionality and does not access or use YouTube data for any unrelated purposes.</p>
+      <p>HumeneraSocial's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" style={{ color: 'var(--accent)' }}>Google API Services User Data Policy</a>, including the Limited Use requirements where applicable.</p>
       <p>Users may review <a href="https://policies.google.com/privacy" style={{ color: 'var(--accent)' }}>Google's Privacy Policy</a> for further information on how Google processes data.</p>
 
       <h2 style={{ marginTop: '2rem' }}>3B. Revoking Google Account Access</h2>
-      <p>You may revoke LumenSocial's access to your Google Account at any time by visiting:</p>
+      <p>You may revoke HumeneraSocial's access to your Google Account at any time by visiting:</p>
       <p><a href="https://myaccount.google.com/permissions" style={{ color: 'var(--accent)' }}>https://myaccount.google.com/permissions</a></p>
-      <p>Revoking access immediately prevents LumenSocial from interacting with your YouTube account or Google Business Profile. Any stored OAuth credentials associated with your Google Account will be removed within a reasonable period following disconnection, unless retention is required by law or for legitimate security purposes.</p>
+      <p>Revoking access immediately prevents HumeneraSocial from interacting with your YouTube account or Google Business Profile. Any stored OAuth credentials associated with your Google Account will be removed within a reasonable period following disconnection, unless retention is required by law or for legitimate security purposes.</p>
 
       <h2 style={{ marginTop: '2rem' }}>3C. Meta (Facebook &amp; Instagram)</h2>
-      <p>LumenSocial uses Meta Graph API services to publish approved content to Facebook Pages and Instagram Business accounts connected by the account owner.</p>
-      <p>Depending on the permissions granted, LumenSocial may access:</p>
+      <p>HumeneraSocial uses Meta Graph API services to publish approved content to Facebook Pages and Instagram Business accounts connected by the account owner.</p>
+      <p>Depending on the permissions granted, HumeneraSocial may access:</p>
       <ul>
         <li>Connected Pages and Business Accounts</li>
         <li>Post and media publishing permissions</li>
         <li>Basic account information required for publishing</li>
       </ul>
-      <p>LumenSocial only accesses information necessary to provide publishing functionality and does not collect Facebook or Instagram passwords.</p>
+      <p>HumeneraSocial only accesses information necessary to provide publishing functionality and does not collect Facebook or Instagram passwords.</p>
 
       <h2 style={{ marginTop: '2rem' }}>3D. LinkedIn</h2>
-      <p>LumenSocial uses the LinkedIn Community Management API to publish content on behalf of authorized users.</p>
-      <p>Depending on the permissions granted, LumenSocial may access:</p>
+      <p>HumeneraSocial uses the LinkedIn Community Management API to publish content on behalf of authorized users.</p>
+      <p>Depending on the permissions granted, HumeneraSocial may access:</p>
       <ul>
         <li>Profile or Organization information</li>
         <li>Publishing permissions</li>
         <li>Post metadata required for publishing</li>
       </ul>
-      <p>LumenSocial only uses this information to publish or manage content requested by the authorized account owner.</p>
+      <p>HumeneraSocial only uses this information to publish or manage content requested by the authorized account owner.</p>
 
       <h2 style={{ marginTop: '2rem' }}>3E. TikTok</h2>
-      <p>LumenSocial uses the TikTok Content Posting API to publish approved videos to connected TikTok accounts.</p>
-      <p>Depending on the permissions granted, LumenSocial may access:</p>
+      <p>HumeneraSocial uses the TikTok Content Posting API to publish approved videos to connected TikTok accounts.</p>
+      <p>Depending on the permissions granted, HumeneraSocial may access:</p>
       <ul>
         <li>Account identification</li>
         <li>Video publishing permissions</li>
         <li>Uploaded video metadata</li>
       </ul>
-      <p>LumenSocial does not access or store TikTok passwords.</p>
+      <p>HumeneraSocial does not access or store TikTok passwords.</p>
 
       <h2 style={{ marginTop: '2rem' }}>3F. Google Business Profile</h2>
-      <p>LumenSocial uses the Google Business Profile API to publish business updates for authorized business profiles. Information accessed is limited to that required for creating and managing approved business posts.</p>
+      <p>HumeneraSocial uses the Google Business Profile API to publish business updates for authorized business profiles. Information accessed is limited to that required for creating and managing approved business posts.</p>
 
 
       <h2 style={{ marginTop: '2rem' }}>3H. Connected Platform Permissions</h2>
-      <p>LumenSocial only requests the minimum permissions required for each connected platform. Users remain in control of their connected accounts and may revoke access at any time through either:</p>
+      <p>HumeneraSocial only requests the minimum permissions required for each connected platform. Users remain in control of their connected accounts and may revoke access at any time through either:</p>
       <ul>
-        <li>LumenSocial account settings</li>
+        <li>HumeneraSocial account settings</li>
         <li>The connected platform's own account permissions page</li>
       </ul>
 

@@ -367,7 +367,7 @@ export async function readPostFolder(
   }
 
   if (brand.key === 'humenera' && days.some(d => d.sections.some(x => /tiktok/i.test(x.heading)))) {
-    warnings.push('TikTok: LumenSocial cannot post there yet, so upload the TikTok posts by hand.');
+    warnings.push('TikTok: HumeneraSocial cannot post there yet, so upload the TikTok posts by hand.');
   }
 
   const posts: FolderPost[] = [];

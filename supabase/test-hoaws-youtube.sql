@@ -17,7 +17,7 @@
 -- 4. Check the @HOAWS-963 channel on YouTube, then delete the test video.
 --
 -- Requires HOAWS_YOUTUBE_ACCESS_TOKEN + HOAWS_YOUTUBE_REFRESH_TOKEN in Vercel (minted at
--- https://lumensocial.vercel.app/api/auth/google?brand=HOAWS with HOAWS set as the account's
+-- https://humenera.social.sae963.com/api/auth/google?brand=HOAWS with HOAWS set as the account's
 -- Default Channel at youtube.com/advanced, authorizing as the MAIN Gmail - never the
 -- hoaws-...@pages.plusgoogle.com identity), GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET, YouTube
 -- Data API v3 enabled in Google Cloud, and a production deploy that includes the two-channel
@@ -56,7 +56,7 @@ INSERT INTO scheduled_posts (
   brand,
   pillar
 ) VALUES (
-  'LumenSocial HOAWS YouTube routing test - safe to delete after checking. #LumenSocial',
+  'HumeneraSocial HOAWS YouTube routing test - safe to delete after checking. #HumeneraSocial',
   NULL,
   'https://mdn.github.io/shared-assets/videos/flower.mp4',
   'youtube',
